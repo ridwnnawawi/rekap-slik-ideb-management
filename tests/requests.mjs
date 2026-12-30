@@ -1,0 +1,197 @@
+import { app, data, start, wait, failed, check } from './desktop.mjs';
+import fs from 'node:fs';
+// Teks yang dikirim ke clipboard dicatat lewat pembungkus writeText; hasil asli tetap dipakai aplikasi (toast "Disalin" hanya bila berhasil).
+let clipText='';
+const clip=()=>clipText;
+import path from 'node:path';
+const read=()=>JSON.parse(fs.readFileSync(path.join(data,'pengajuan.json'),'utf8')).rows;
+let a;
+const action=op=>a.click('#requestDialog [data-work='+op+']');
+const type=(name,value)=>a.type('#requestDialog [name='+name+']',value);
+const count=q=>a.js(`document.querySelectorAll(${JSON.stringify(q)}).length`);
+const err=()=>a.text('#reqError');
+const invoke=(cmd,args)=>a.js(`window.__TAURI__.core.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args||{})}).then(x=>JSON.stringify(x ?? null), e=>'ERR '+e)`);
+// Titip file KTP lewat jalur yang sama dengan halaman (isi mentah + header x-name).
+const stage=(b64,name)=>a.js(`(async()=>{const b=Uint8Array.from(atob(${JSON.stringify(b64)}),c=>c.charCodeAt(0)); try{return JSON.stringify(await window.__TAURI__.core.invoke('ktp_stage',b,{headers:{'x-name':encodeURIComponent(${JSON.stringify(name)})}}))}catch(e){return 'ERR '+e}})()`);
+// Isi <input type=file> lewat CDP, seperti pengguna memilih file.
+const setFile=async(q,file)=>{
+  const root=(await a.send('DOM.getDocument',{depth:0})).result.root.nodeId;
+  const node=(await a.send('DOM.querySelector',{nodeId:root,selector:q})).result.nodeId;
+  if(!node) throw new Error('missing '+q);
+  await a.send('DOM.setFileInputFiles',{nodeId:node,files:[file]}); await wait(1200);
+};
+// KTP rekaan (bukan data asli) digambar di kanvas halaman.
+const fakeKtp=()=>a.js(`(()=>{const c=document.createElement('canvas');c.width=856;c.height=540;const g=c.getContext('2d');g.fillStyle='#cfe6f5';g.fillRect(0,0,856,540);g.fillStyle='#123';g.font='bold 30px sans-serif';g.fillText('PROVINSI CONTOH',290,50);g.fillText('KOTA UJI',360,90);g.font='bold 34px monospace';g.fillText('NIK : 3300000000000001',40,160);g.font='26px sans-serif';[['Nama','BUDI UJI'],['Tempat/Tgl Lahir','KOTA UJI, 31-07-1985'],['Jenis Kelamin','LAKI-LAKI'],['Alamat','JL. CONTOH NO. 1']].forEach(([k,v],i)=>{g.fillText(k,40,220+i*50);g.fillText(': '+v,290,220+i*50)});g.fillStyle='#aab';g.fillRect(640,190,170,220);g.fillStyle='#c00';g.font='bold 28px sans-serif';g.fillText('CONTOH UJI - BUKAN KTP ASLI',40,500);return c.toDataURL('image/png').split(',')[1]})()`);
+const PDF='%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 340 214]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 74>>stream\nBT /F1 16 Tf 20 170 Td (CONTOH KTP PDF - NIK 0000000000000077) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
+const submit=async op=>{
+  await action(op);
+  const error=await err();
+  if(error) throw new Error(error);
+};
+try {
+  a=await start();
+  await a.click('[data-go=pengajuan]');
+  await a.click('[data-work=manual]');
+  await type('ao','AO Uji');
+  await type('identity','0000000000000077');
+  await type('name','Budi Uji');
+  await type('birth','Kota Uji');
+  await type('city','Bogor');
+  await a.js("document.querySelector('[name=docs]').value='KTP'");
+  const ktpFile=path.join(data,'ktp-uji.png'); fs.writeFileSync(ktpFile,Buffer.from(await fakeKtp(),'base64'));
+  check('formulir manual: KTP tidak wajib, ada petunjuk', (await a.text('.reqLine [data-ktp-label]')).includes('Tidak wajib'));
+  await setFile('.reqLine [data-ktp-file]',ktpFile);
+  check('KTP terlampir di baris (gambar kecil + nama file)', await a.js("!!document.querySelector('.reqLine .ktpBox.fresh img') && !!document.querySelector('.reqLine [data-ktp-box]').dataset.token"), await err());
+  await action('addLine');
+  await a.type('.reqLine:last-child [name=name]','Usaha Contoh');
+  await a.type('.reqLine:last-child [name=identity]','0000000000000077');
+  await action('submit');
+  check('prevent duplicate ID in a form',(await err()).includes('sudah ada'));
+  await a.type('.reqLine:last-child [name=identity]','000000000000012');
+  await a.js("document.querySelector('.reqLine:last-child [name=docs]').value='NPWP'");
+  await action('submit');
+  check('NIK harus 16 digit',(await err()).includes('NIK (KTP) harus 16 digit'));
+  await a.js("(s=>{s.value='NPWP';s.dispatchEvent(new Event('change',{bubbles:true}))})(document.querySelector('.reqLine:last-child [name=id_type]'))");
+  check('placeholder ikut jenis ID',(await a.js("document.querySelector('.reqLine:last-child [name=identity]').placeholder")).includes('15 atau 16'));
+  await action('addLine');
+  await a.js("(s=>{s.value='PASPOR';s.dispatchEvent(new Event('change',{bubbles:true}))})(document.querySelector('.reqLine:last-child [name=id_type]'))");
+  await a.type('.reqLine:last-child [name=name]','John Doe');
+  await a.type('.reqLine:last-child [name=identity]','x-12.34567');
+  await a.js("(l=>{l.querySelector('[name=birth_date]').value='1985-07-31'; const g=l.querySelector('[name=gender]'); g.value='L';})(document.querySelector('.reqLine:last-child'))");
+  await a.shot('formulir');
+  await action('submit');
+  check('catat manual: keperluan wajib', (await err()).includes('keperluan'), await err());
+  check('keperluan diketik: textarea tanpa daftar pilihan', await a.js("(t=>t.tagName==='TEXTAREA' && !t.getAttribute('list') && t.getAttribute('autocomplete')==='off')(document.querySelector('#reqForm [name=purpose]'))"));
+  await type('purpose','Pembiayaan modal kerja usaha warung');
+  await submit('submit');
+  check('three customers one form',read().length===3 && read()[0].batch===read()[2].batch);
+  check('jenis ID tersimpan; paspor dirapikan',read().map(x=>x.id_type).join()==='NIK,NPWP,PASPOR' && read()[2].identity==='X1234567', read().map(x=>x.id_type+':'+x.identity));
+  check('tanggal lahir dan jenis kelamin tersimpan',read()[2].birth_date==='1985-07-31' && read()[2].gender==='L' && !read()[0].gender, read().map(x=>x.birth_date+'/'+x.gender));
+  check('register and assign serial',read()[0].no===1 && read()[1].no===2 && !!read()[0].arrived);
+  check('keperluan tersimpan per pengajuan',read().every(x=>x.purpose==='Pembiayaan modal kerja usaha warung'));
+  check('KTP manual tersimpan di folder ktp/ data aplikasi',read()[0].ktp?.mime==='image/png' && read()[0].ktp.sha256.length===64 && fs.existsSync(path.join(data,'ktp',read()[0].id+'.png')) && !read()[1].ktp, read()[0].ktp);
+  check('antrean: tanda KTP belum dilampirkan untuk baris tanpa KTP', await count('.reqTable .ktpMissing')===2 && await count('.reqTable [data-work=ktpView]')===1);
+  await a.click('[data-work=phase][data-key="1"]');
+  await a.js("(()=>{const w=navigator.clipboard.writeText.bind(navigator.clipboard); window.__clip=''; navigator.clipboard.writeText=t=>{window.__clip=t; return w(t);};})()");
+  const copied=async q=>{ await a.click(q); await wait(500); clipText=await a.js('window.__clip'); return (await a.text('#toast')).includes('Disalin'); };
+  check('toast salin berhasil', await copied('.reqTable tbody tr[data-key="'+read()[1].id+'"] small [data-copy]'), await a.text('#toast'));
+  check('salin No. ID dari tabel tanpa membuka detail',clip()==='000000000000012' && !(await a.js("document.querySelector('#requestDialog').open")), clip());
+  await a.click('.reqTable tbody tr[data-key="'+read()[2].id+'"] .link');
+  check('panel data SLIK Web tampil',(await a.text('.slikCopy')).includes('Nomor identitas'));
+  await copied('.slikCopy dd [data-copy="X1234567"]');
+  check('salin nomor paspor',clip()==='X1234567', clip());
+  await copied('.slikHead [data-copy]');
+  check('salin semua',clip().includes('Jenis identitas: Paspor') && /Nama sesuai identitas: john doe/i.test(clip()) && clip().includes('Tanggal lahir: 31-07-1985') && clip().includes('Jenis kelamin: Laki-laki'), clip());
+  check('salin tanggal lahir', await copied('.slikCopy dd [data-copy="31-07-1985"]') && clip()==='31-07-1985');
+  await a.shot('salin-slik');
+  await action('close');
+  await a.click('[data-work=phase][data-key="1"]');
+  await a.click('[data-work=phase][data-key="1"]');
+  await a.click('.reqTable tbody tr:last-child .link');
+  await type('reference','R1');
+  await submit('advance');
+  check('external processing',!!read()[0].started && read()[0].reference==='R1');
+  await action('advance');
+  check('no completed result without report',(await err()).includes('Pilih hasil'));
+  await action('close');
+  const file=path.join(data,'uji-pengajuan.txt');
+  const person=id=>({header:{tanggalHasil:'20261201101500',nomorBagian:1,totalBagian:1},individual:{
+    nomorLaporan:'TEST/'+id, posisiDataTerakhir:'202611',dataPokokDebitur:[{namaDebitur:'Budi Uji',noIdentitas:id}],
+    fasilitas:{kreditPembiayan:[{ljkKet:'Bank Uji',plafon:'10000000',bakiDebet:'3000000',kualitas:'1',kondisi:'00',kondisiKet:'Fasilitas Aktif'}]}}});
+  fs.writeFileSync(file,JSON.stringify([person('0000000000000077'),person('0000000000000088')]));
+  await a.js(`window.__TAURI__.event.emit('tauri://drag-drop', { paths: ${JSON.stringify([file])} })`); await wait(1000);
+  check('result links from report',await count('.reqLink')===1,await a.text('#toast'));
+  await a.click('.reqLink button');
+  check('only correct ID offered despite identical names',await count('#reqReport option')===2);
+  await a.js("const choice=document.querySelector('#reqReport');choice.selectedIndex=1;choice.dispatchEvent(new Event('change',{bubbles:true}))");
+  await submit('advance');
+  check('linked result',read()[0].report.endsWith('77') && !!read()[0].ready);
+  await a.shot('proses');
+  await submit('advance');
+  check('delivery recorded (penerima = AO pengaju bila kosong)',!!read()[0].received && read()[0].recipient==='AO Uji');
+  check('no front-end errors',!a.errors.length,a.errors);
+  await a.stop(); a=await start();
+  check('clean start with persistent requests',await count('#main .empty')===1);
+  await a.click('[data-go=pengajuan]');
+  check('three requests preserved',await count('.reqTable tbody tr')===3 && await count('.reqTable .s4')===1);
+  await a.click('[data-mode=light]');
+  await a.shot('pengajuan');
+  await a.click('[data-work=phase][data-key="4"]');
+  check('filter recipients',await count('.reqTable tbody tr')===1);
+  await a.click('.reqTable .link');
+  await action('analysis');
+  check('use linked report for analysis',await count('[data-num=ask_amount]')===1 && (await a.text('h1'))==='Budi Uji');
+  await a.click('#clear');
+  await a.click('[data-go=pengajuan]');
+  check('clear retains all requests',await count('.reqTable tbody tr')===3);
+  await a.send('Emulation.setDeviceMetricsOverride',{width:900,height:600,deviceScaleFactor:1,mobile:false});
+  await a.click('[data-mode=dark]');
+  await a.click('.reqTable .link');
+  await a.shot('proses-kecil');
+  check('small screen footer accessible', await a.js("document.querySelector('#requestDialog footer').getBoundingClientRect().bottom<=innerHeight && document.querySelector('.reqBody').scrollWidth<=document.querySelector('.reqBody').clientWidth+2"));
+  check('no errors after restart',!a.errors.length,a.errors);
+  await action('close');
+  await a.send('Emulation.clearDeviceMetricsOverride');
+  await a.click('[data-mode=light]');
+
+  // KTP: pengajuan lewat jalur marketing (Ajukan iDeb) wajib KTP dan keperluan; diperiksa aplikasi, bukan hanya halaman.
+  const png=await fakeKtp();
+  const row={id_type:'NIK',identity:'3300000000000001',name:'Budi Uji',birth:'Kota Uji',birth_date:'1985-07-31',gender:'L',city:'Bogor',ao:'AO Uji',docs:'KTP',purpose:'Pembiayaan modal kerja Rp100 juta'};
+  check('ajukan tanpa KTP ditolak dengan nama nasabah',(await invoke('submit_requests',{rows:[row]})).includes('Lampirkan KTP BUDI UJI'));
+  check('ajukan tanpa keperluan ditolak',(await invoke('submit_requests',{rows:[{...row,purpose:'  modal  '}],ktp:['x']})).includes('keperluan pengajuan SLIK untuk BUDI UJI'));
+  check('file bukan gambar/PDF ditolak walau bernama .png',(await stage(Buffer.from('MZ program palsu').toString('base64'),'ktp.png')).includes('harus foto JPG/PNG atau PDF'));
+  const big=await a.js("(async()=>{const b=new Uint8Array(5*1048576+1); b.set([0x89,0x50,0x4E,0x47,13,10,26,10]); try{await window.__TAURI__.core.invoke('ktp_stage',b,{headers:{'x-name':'besar.png'}}); return 'ok'}catch(e){return 'ERR '+e}})()");
+  check('file lebih dari 5 MB ditolak',big.includes('Maksimal 5 MB'),big);
+  const st=JSON.parse(await stage(png,'../foto KTP budi.jpg'));
+  check('KTP dititip: jenis dari isi file, nama dirapikan',st.mime==='image/png' && st.name==='foto KTP budi.png' && st.sha256.length===64, st);
+  check('token titipan yang tidak dikenal ditolak',(await invoke('submit_requests',{rows:[row],ktp:['TIDAKADA']})).includes('kedaluwarsa'));
+  const okSubmit=await invoke('submit_requests',{rows:[row],ktp:[st.token]});
+  const mine=read().find(x=>x.identity==='3300000000000001');
+  check('ajukan dengan KTP dan keperluan diterima',okSubmit.startsWith('{') && mine?.ktp?.name==='foto KTP budi.png' && mine.purpose==='Pembiayaan modal kerja Rp100 juta', okSubmit.slice(0,200));
+  check('file KTP di folder ktp/ sama persis',fs.readFileSync(path.join(data,'ktp',mine.id+'.png')).equals(Buffer.from(png,'base64')));
+  check('titipan dibuang setelah tersimpan',(await invoke('ktp_peek',{token:st.token})).includes('kedaluwarsa'));
+  check('KTP tidak ikut Excel/JSON lain: tidak ada salinan di luar folder ktp/',!fs.readdirSync(data).some(f=>/\.(png|jpe?g)$/i.test(f) && f!=='ktp-uji.png'));
+  await a.click('[data-work=refresh]'); await wait(800);
+  // Penampil: KTP di samping data formulir.
+  await a.click(`.reqTable [data-work=ktpView][data-key="${mine.id}"]`); await wait(1200);
+  check('penampil KTP terbuka dari antrean', await a.js("document.querySelector('#ktpDialog').open && document.querySelector('#ktpDialog img')?.naturalWidth===856"));
+  const side=await a.text('#ktpDialog .ktpData');
+  check('data formulir tampil di samping KTP',['BUDI UJI','3300000000000001','KOTA UJI','31-07-1985','Laki-laki','Pembiayaan modal kerja Rp100 juta'].every(t=>side.includes(t)), side);
+  check('gambar dimuat dari memori (data:), bukan file',await a.js("document.querySelector('#ktpDialog img').src.startsWith('data:image/png;base64,')"));
+  await a.shot('ktp-penampil-terang');
+  await a.click('#ktpDialog .ktpImage img');
+  check('klik gambar: 100%',await a.js("document.querySelector('#ktpDialog .ktpImage').classList.contains('full')"));
+  await a.click('#ktpDialog .ktpImage img');
+  await a.click('#ktpDialog [data-ktp=edit]'); await wait(600);
+  check('Ubah data membuka isian identitas petugas',await a.js("!document.querySelector('#ktpDialog').open && document.querySelector('#requestDialog .reqIdentity').open"));
+  check('dialog proses: baris KTP + keperluan',(await a.text('#ktpRow')).includes('foto KTP budi.png') && (await a.text('#requestDialog .purposeView')).includes('Rp100 juta'));
+  await action('close');
+  // Petugas melampirkan KTP PDF ke pengajuan lama (tanpa KTP) dari dialog proses.
+  const old=read().find(x=>!x.ktp && x.identity==='000000000000012');
+  const pdfFile=path.join(data,'ktp-uji.pdf'); fs.writeFileSync(pdfFile,PDF);
+  await a.click(`.reqTable tbody tr[data-key="${old.id}"] .link`);
+  check('pengajuan lama: Belum ada KTP',(await a.text('#ktpRow')).includes('Belum ada KTP'));
+  await a.type('#requestDialog [name=note]','catatan tetap ada');
+  await setFile('#requestDialog [data-ktp-attach]',pdfFile); await wait(800);
+  check('petugas melampirkan KTP PDF tanpa menghapus isian lain',read().find(x=>x.id===old.id).ktp?.mime==='application/pdf' && (await a.js("document.querySelector('#requestDialog [name=note]').value"))==='catatan tetap ada', await err());
+  await a.click('#ktpRow [data-work=ktpView]'); await wait(1500);
+  check('PDF KTP digambar di penampil',await a.js("document.querySelectorAll('#ktpDialog .ktpPages canvas').length===1"), await a.text('#ktpDialog'));
+  await a.click('#ktpDialog [data-ktp=close]');
+  await action('close');
+  // Seret file ke baris nasabah formulir manual.
+  await a.click('[data-work=manual]');
+  const pos=await a.js("(()=>{const b=document.querySelector('.reqLine [data-ktp-box]').getBoundingClientRect(); return {x:(b.x+b.width/2)*devicePixelRatio, y:(b.y+b.height/2)*devicePixelRatio}})()");
+  await a.js(`window.__TAURI__.event.emit('tauri://drag-drop', { paths: ${JSON.stringify([ktpFile])}, position: ${JSON.stringify(pos)} })`); await wait(1200);
+  check('seret KTP ke baris nasabah',await a.js("!!document.querySelector('.reqLine [data-ktp-box]').dataset.token && !!document.querySelector('.reqLine .ktpThumb img')"), await err());
+  await action('close');
+  await a.click('[data-mode=dark]');
+  await a.click(`.reqTable [data-work=ktpView][data-key="${mine.id}"]`); await wait(1200);
+  await a.shot('ktp-penampil-gelap');
+  await a.click('#ktpDialog [data-ktp=close]');
+  check('no errors in KTP flow',!a.errors.length,a.errors);
+} catch(e) {
+  check('workflow exception',false,e.message);
+  if(a) {console.log((await err())||'',a.errors);await a.shot('request-failed');}
+} finally {await a?.stop();}
+process.exit(failed?1:0);
+

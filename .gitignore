@@ -1,0 +1,20 @@
+/target/
+/gen/
+/shots/
+node_modules/
+# data pengguna & koneksi tidak pernah masuk repo
+library.json
+pengajuan.json
+koneksi.json
+*.xlsx
+!tests/fixtures/*.xlsx
+.env
+/target-public/
+/KUNCI-UPDATE/
+/RILIS/
+/_publik/
+__pycache__/
+# dokumen/alat internal (tidak dipublikasi)
+/SPEK-ALUR-IDEB.md
+/tests/probe.mjs
+/tools/kata-terlarang.txt

@@ -1,0 +1,21 @@
+Rekap SLIK & Ideb Management 1.6.0
+
+Nama baru, satu produk
+- "Rekap SLIK" (versi kantor) dan "iDeb Recap" (versi publik) digabung menjadi satu aplikasi: Rekap SLIK & Ideb Management. Identitas kantor hanya lewat Pengaturan > Tampilan kantor (Nama kantor dan Warna tema), tidak ada lagi nama kantor di dalam program.
+- Pemasangan baru memakai warna biru. Data kantor lama yang belum pernah memilih warna (versi 1.3 ke bawah) tetap hijau.
+- Installer membersihkan program dan pintasan lama "Rekap SLIK" / "iDeb Recap" tanpa menghapus data. Data Rekap SLIK tetap dipakai apa adanya; data iDeb Recap disalin sekali ke folder data baru saat pertama dibuka (folder lama tidak diubah, koneksi database ikut terbaca).
+
+Menu Update aplikasi (baru)
+- Pengaturan > Update aplikasi: versi terpasang, tombol Cek update, catatan rilis versi baru, lalu Unduh & pasang dengan bilah kemajuan. Aplikasi tertutup sebentar, terpasang ulang, lalu terbuka lagi.
+- Cek otomatis saat aplikasi dibuka dan tiap 6 jam (pilihan "Cek update otomatis", bawaan menyala). Bila ada versi baru, tombol Pengaturan diberi tanda "Update".
+- Paket update diambil dari GitHub Releases dan diperiksa tanda tangannya sebelum dipasang. Paket yang diubah atau tanda tangan yang tidak cocok ditolak dengan pesan yang jelas.
+- Semua peran (marketing, SPV, petugas, admin) boleh memperbarui aplikasi di PC-nya sendiri. Update tidak mengubah database kantor.
+- Pengaturan > Tentang aplikasi: nama, versi, lisensi dan lokasi folder data di komputer ini.
+
+Sudah termasuk dari 1.5
+- Lampiran KTP wajib per nasabah saat Ajukan iDeb (JPG/PNG/PDF maks. 5 MB, diperiksa dari isi file) dan keperluan pengajuan SLIK wajib diketik (10-500 karakter).
+- Petugas melihat KTP berdampingan dengan data ketikan marketing; unggah dan lihat KTP tercatat di Log aktivitas.
+
+Penting untuk kantor (mode database)
+- Datang dari versi 1.4 atau lebih lama: admin membuka Pengaturan > Atur koneksi, mengisi login admin SQL, lalu klik "Siapkan komputer ini" SEKALI (menambah tabel KTP, skema 3). Selama belum dilakukan, aplikasi menampilkan "Database belum diperbarui" dengan petunjuk yang sama.
+- Pasang versi 1.6.0 ini sekali secara manual di setiap PC (installer lama tidak mengenal nama baru). Setelah itu update berikutnya cukup dari menu Update aplikasi.
