@@ -1,0 +1,159 @@
+// Uji alur iDeb dengan database: marketing -> SPV -> petugas -> marketing.
+// Butuh SQL Server uji lewat TCP. IDEB_TEST_SQL="127.0.0.1,64131" (default), database sementara HSB_SlikTest dihapus di akhir.
+import { data, start, attach, wait, failed, check } from './desktop.mjs';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SERVER = process.env.IDEB_TEST_SQL || '127.0.0.1,64131', DB = 'HSB_SlikTest';
+// IDEB_TEST_SQLCMD: server untuk sqlcmd (pemeriksaan isi tabel), default instance uji lokal.
+const SQLCMD = process.env.IDEB_TEST_SQLCMD || 'lpc:.\\SQLTEST';
+const sql = q => execFileSync('sqlcmd', ['-S', SQLCMD, '-E', '-b', '-h', '-1', '-y', '8000', '-Q', 'set nocount on;' + q], { encoding: 'utf8' }).trim();
+const drop = () => sql(`IF DB_ID('${DB}') IS NOT NULL BEGIN ALTER DATABASE ${DB} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ${DB}; END`);
+const killAll = () => { try { execFileSync('taskkill', ['/F', '/IM', 'ideb-recap.exe'], { stdio: 'ignore' }); } catch {} };
+let a;
+const count = q => a.js(`document.querySelectorAll(${JSON.stringify(q)}).length`);
+const val = (q, v) => a.js(`(()=>{const e=document.querySelector(${JSON.stringify(q)}); e.value=${JSON.stringify(v)}; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+const invoke = (cmd, args) => a.js(`window.__TAURI__.core.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args || {})}).then(x=>JSON.stringify(x ?? null), e=>'ERR '+e)`);
+const until = async (fn, ms = 20000) => { for (let t = 0; t < ms; t += 200) { if (await fn()) return true; await wait(200); } return false; };
+async function login(user, pass, newPass) {
+  await until(() => a.js("!!document.querySelector('#loginForm')"));
+  await val('#loginForm [name=login]', user); await val('#loginForm [name=sandi]', pass);
+  await a.click('#loginForm [type=submit]');
+  if (newPass) {
+    await until(() => a.js("!!document.querySelector('#passForm')"));
+    await val('#passForm [name=old]', pass); await val('#passForm [name=new]', newPass); await val('#passForm [name=again]', newPass);
+    await a.click('#passForm [type=submit]');
+  }
+  await until(() => a.js("!!document.querySelector('#app:not(.gate) #menu button') && !document.querySelector('#passForm')"));
+  await wait(400);
+}
+async function logout() { await a.click('#logout'); await until(() => a.js("!!document.querySelector('#loginForm')")); }
+async function addUser(u) {
+  await a.click('[data-akses=newUser]');
+  await val('#aksesForm [name=login]', u.login); await val('#aksesForm [name=nama]', u.nama); await val('#aksesForm [name=peran]', u.peran);
+  if (u.ao) await val('#aksesForm [name=ao]', u.ao);
+  if (u.spv) await val('#aksesForm [name=spv]', u.spv);
+  await val('#aksesForm [name=sandi]', u.sandi);
+  await a.click('[data-akses=saveUser]');
+  await until(async () => !(await a.js("document.querySelector('#aksesDialog').open")));
+}
+try {
+  killAll(); drop();
+  a = await start();
+  // 1. Admin menghubungkan komputer ke database dan menyiapkannya.
+  await a.click('[data-go=atur]');
+  await a.click('[data-akses=conn]');
+  await until(() => a.js("!!document.querySelector('#aksesForm [name=server]')"));
+  await val('#aksesForm [name=server]', SERVER); await val('#aksesForm [name=database]', DB); await val('#aksesForm [name=auth]', 'win');
+  await a.click('[data-akses=test]');
+  await until(() => a.js("!document.querySelector('#probe').hidden && !/Menghubungi/.test(document.querySelector('#probe').textContent)"), 20000);
+  check('cek koneksi: database belum ada, tombol siapkan muncul', await a.js("!document.querySelector('[data-akses=prepare]').hidden && !document.querySelector('#firstAdmin').hidden"), await a.text('#probe'));
+  await val('#aksesForm [name=a_login]', 'admin'); await val('#aksesForm [name=a_nama]', 'Admin Uji'); await val('#aksesForm [name=a_pass]', 'Rahasia123');
+  await a.shot('db-koneksi');
+  const old = a.page;
+  await a.click('[data-akses=prepare]');
+  await wait(4000);
+  a = await attach(null, old);
+  check('database dibuat dan aplikasi mulai ulang ke layar masuk', await until(() => a.js("!!document.querySelector('#loginForm')")) && sql(`SELECT COUNT(*) FROM ${DB}.dbo.slik_pengguna`) === '1');
+  check('koneksi tersimpan tanpa sandi teks', !fs.readFileSync(path.join(data, 'koneksi.json'), 'utf8').includes('Rahasia'));
+  await a.shot('db-masuk');
+
+  // 2. Salah sandi, lalu admin masuk dan membuat pengguna.
+  await val('#loginForm [name=login]', 'admin'); await val('#loginForm [name=sandi]', 'salah123'); await a.click('#loginForm [type=submit]'); await wait(800);
+  check('sandi salah ditolak', (await a.text('#loginForm .wrong')).includes('salah'));
+  await login('admin', 'Rahasia123');
+  check('admin: menu pengguna dan log', await count('#menu [data-go=pengguna]') === 1 && await count('#menu [data-go=log]') === 1);
+  await a.click('#menu [data-go=pengguna]'); await until(() => a.js("!!document.querySelector('[data-akses=newUser]')"));
+  await addUser({ login: 'spv1', nama: 'SPV Uji', peran: 'spv', sandi: 'Awal12345' });
+  await addUser({ login: 'agung', nama: 'Agung Marketing', peran: 'marketing', ao: 'AGUNG', spv: 'spv1', sandi: 'Awal12345' });
+  await addUser({ login: 'hairul', nama: 'Hairul Marketing', peran: 'marketing', ao: 'HAIRUL', spv: 'spv1', sandi: 'Awal12345' });
+  await addUser({ login: 'ideb1', nama: 'Petugas iDeb', peran: 'petugas', sandi: 'Awal12345' });
+  await wait(500);
+  check('4 pengguna dibuat', sql(`SELECT COUNT(*) FROM ${DB}.dbo.slik_pengguna`) === '5');
+  await a.shot('db-pengguna');
+  await logout();
+
+  // 3. Marketing mengajukan dua nasabah.
+  await login('agung', 'Awal12345', 'Agung12345');
+  check('marketing: menu beranda dan pengajuan saya saja', await count('#menu button') === 2 && await count('#open:not([hidden])') === 0);
+  await a.click('.home [data-work=new]');
+  await val('#reqForm [name=identity]', '0000000000000077'); await val('#reqForm [name=name]', 'Budi Uji'); await val('#reqForm [name=city]', 'Sukoharjo');
+  await a.click('#requestDialog [data-work=addLine]');
+  await a.type('.reqLine:last-child [name=identity]', '0000000000000088'); await a.type('.reqLine:last-child [name=name]', 'Siti Uji');
+  await val('#reqForm [name=purpose]', 'Pembiayaan modal kerja 100 juta');
+  await a.shot('db-ajukan');
+  await a.click('#requestDialog [data-work=submitMine]');
+  await wait(800);
+  const rows = JSON.parse(sql(`SELECT '['+STRING_AGG(data, ',')+']' FROM ${DB}.dbo.slik_pengajuan`));
+  check('pengajuan tersimpan dengan AO, SPV dan pembuat dari akun', rows.length === 2 && rows.every(r => r.ao === 'AGUNG' && r.spv === 'spv1' && r.creator === 'agung' && !r.arrived));
+  check('marketing tidak bisa menyimpan sebagai petugas', (await invoke('save_requests', { revision: 0, changes: [] })).startsWith('ERR Hanya petugas'));
+  check('marketing tidak bisa membuka file hasil', (await invoke('import_paths', { paths: [] })).startsWith('ERR Hanya petugas'));
+  await a.shot('db-marketing');
+  await logout();
+
+  // 4. Petugas mencatat pengajuan AO lain (formulir kertas) untuk uji batas lihat.
+  await login('ideb1', 'Awal12345', 'Ideb12345');
+  await a.click('#menu [data-go=pengajuan]');
+  await a.click('[data-work=manual]');
+  await val('#reqForm [name=ao]', 'HAIRUL'); await val('#reqForm [name=identity]', '3300000000000001'); await val('#reqForm [name=name]', 'Tohari');
+  await a.click('#requestDialog [data-work=submit]'); await wait(800);
+  check('petugas melihat semua pengajuan', await count('.reqTable tbody tr') === 3);
+  await logout();
+
+  // 5. SPV menyetujui satu, menolak satu.
+  await login('spv1', 'Awal12345', 'Spv123456');
+  check('SPV melihat pengajuan menunggu', await count('.home .reqTable tbody tr') === 2);
+  await a.click('.home .reqTable tbody tr:first-child [data-work=approve]'); await wait(800);
+  await a.click('.home .reqTable tbody tr:first-child [data-work=reject]');
+  await val('#reqForm [name=reason]', 'Data nasabah belum lengkap');
+  await a.click('#requestDialog [data-work=confirmReject]'); await wait(800);
+  const after = JSON.parse(sql(`SELECT '['+STRING_AGG(data, ',')+']' FROM ${DB}.dbo.slik_pengajuan WHERE ao='AGUNG'`));
+  const ok = after.find(r => r.arrived), no = after.find(r => r.rejected);
+  check('SPV: satu disetujui (masuk antrean, nomor urut), satu ditolak dengan alasan', ok?.approver === 'spv1' && ok.no === 2 && no?.reason === 'Data nasabah belum lengkap');
+  await a.shot('db-spv');
+  await logout();
+
+  // 6. Petugas memproses dan mengunggah hasil; hasil otomatis tertaut.
+  await login('ideb1', 'Ideb12345');
+  check('antrean petugas berisi 2 (disetujui SPV + catat manual)', await count('.home .reqTable tbody tr') === 2);
+  const id = ok.identity;
+  const file = path.join(data, 'hasil-ideb-' + id + '.txt');
+  fs.writeFileSync(file, JSON.stringify({ header: { tanggalHasil: '20261229101500', nomorBagian: 1, totalBagian: 1 }, individual: {
+    nomorLaporan: 'UJI/' + id, posisiDataTerakhir: '202611', dataPokokDebitur: [{ namaDebitur: ok.name, noIdentitas: id }],
+    fasilitas: { kreditPembiayan: [{ ljkKet: 'Bank Uji', plafon: '10000000', bakiDebet: '3000000', kualitas: '1', kondisi: '00', kondisiKet: 'Fasilitas Aktif' }] } } }));
+  await a.js(`window.__TAURI__.event.emit('tauri://drag-drop', { paths: ${JSON.stringify([file])} })`); await wait(2500);
+  const linked = JSON.parse(sql(`SELECT data FROM ${DB}.dbo.slik_pengajuan WHERE id='${ok.id}'`));
+  check('hasil tertaut otomatis ke pengajuan', !!linked.report && !!linked.ready, await a.text('#toast'));
+  check('file asli tersimpan di database', sql(`SELECT COUNT(*) FROM ${DB}.dbo.slik_berkas`) === '1');
+  await a.shot('db-petugas');
+  await logout();
+
+  // 7. Marketing membuka hasil: serah terima tercatat, AO lain tidak terlihat.
+  await login('agung', 'Agung12345');
+  check('marketing hanya melihat pengajuannya', await a.js("window.__TAURI__.core.invoke('load_requests').then(d=>d.rows.length)") === 2);
+  check('beranda marketing: hasil baru', (await a.text('.homeStats')).includes('Hasil baru\n1'));
+  await a.shot('db-hasil-baru');
+  await a.click('.home .reqTable [data-work=view]'); await wait(1500);
+  check('rekap terbuka dengan tombol file asli', await count('[data-do=original]') === 1 && (await a.text('h1')) === ok.name);
+  const got = JSON.parse(sql(`SELECT data FROM ${DB}.dbo.slik_pengajuan WHERE id='${ok.id}'`));
+  check('serah terima tercatat otomatis', got.recipient === 'AGUNG' && !!got.received);
+  await a.shot('db-rekap-marketing');
+  await logout();
+
+  // 8. Log aktivitas.
+  await login('admin', 'Rahasia123');
+  await a.click('#menu [data-go=log]'); await until(() => a.js("!!document.querySelector('.logTable')"));
+  const n = await count('.logTable tbody tr');
+  check('log aktivitas mencatat alur', n >= 15 && ['ajukan', 'setujui', 'tolak', 'unggah-hasil', 'terima-hasil', 'masuk-gagal'].every(k => sql(`SELECT COUNT(*) FROM ${DB}.dbo.slik_log WHERE aksi='${k}'`) !== '0'), n);
+  await a.shot('db-log');
+  check('tidak ada galat halaman', a.errors.length === 0, a.errors);
+} catch (e) {
+  check('alur database', false, e.message);
+  try { await a?.shot('db-gagal'); } catch {}
+} finally {
+  try { await a?.stop(); } catch {}
+  killAll(); await wait(800);
+  try { drop(); } catch (e) { console.log('drop gagal', e.message); }
+}
+process.exit(failed ? 1 : 0);

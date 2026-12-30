@@ -1,0 +1,115 @@
+/* Palet merek (ganti token --brand* untuk rebrand), font Geist.
+   Warna kolektibilitas (k1–k5) tetap bertingkat hijau → merah karena maknanya dipakai di laporan. */
+@font-face { font-family: "Geist"; src: url("fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+:root, #preview {
+  color-scheme: light;
+  --brand: #1D5B9E;
+  --brand-on: #fff;
+  --brand-hover: #174C84;
+  --brand-soft: #E5EEF8;
+  --brand-soft-on: #16477C;
+  --leaf: #4A9C2D;
+  --leaf-soft: #EAF4E4;
+  --leaf-on: #2F6B1A;
+  --background: #F5F7F6;
+  --foreground: #10201B;
+  --card: #fff;
+  --secondary: #E6ECE9;
+  --muted: #EEF2F0;
+  --muted-foreground: #5B6B65;
+  --border: #E1E7E4;
+  --border-strong: #CBD5D0;
+  --input: #C3CEC9;
+  --destructive: #C23B30;
+  --destructive-foreground: #fff;
+  --success: #2F6B1A;
+  --success-foreground: #fff;
+  --warning: #FDEEE5;
+  --warning-foreground: #9A3E12;
+  --info: #1D5B9E;
+  --info-foreground: #fff;
+  --sidebar: #ffffff;
+  --sidebar-muted: #6A7A74;
+  --chart-0: #DCE3E0;
+  --chart-1: #4A9C2D;
+  --chart-2: #E7B53C;
+  --chart-3: #EA8A3E;
+  --chart-4: #D0552F;
+  --chart-5: #B02E3A;
+  --pill-1: #EAF4E4; --label-1: #2F6B1A;
+  --pill-2: #FCEFC7; --label-2: #6B4A06;
+  --pill-3: #FDE6D2; --label-3: #8A3D10;
+  --pill-4: #FBE1D8; --label-4: #93301A;
+  --pill-5: #FBE2E4; --label-5: #8F1F2B;
+  --overlay: rgb(8 24 19 / .55);
+  --white: #fff;
+  --dark-ink: #10201B;
+  --shadow-1: 0 1px 2px rgba(16,32,27,.06), 0 1px 1px rgba(16,32,27,.04);
+  --shadow-pop: 0 12px 32px -8px rgba(16,32,27,.22), 0 2px 6px rgba(16,32,27,.08);
+  --radius: 10px;
+  --radius-lg: 14px;
+  --spacing: 4px;
+  --font: "Geist", system-ui, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, Consolas, monospace;
+}
+@media screen {
+  .dark {
+    color-scheme: dark;
+    --brand: #6FA8E8;
+    --brand-on: #0A2340;
+    --brand-hover: #93BFF0;
+    --brand-soft: #132F4F;
+    --brand-soft-on: #C4DBF6;
+    --leaf: #7BC85D;
+    --leaf-soft: #1B3315;
+    --leaf-on: #B7E6A3;
+    --background: #0C1613;
+    --foreground: #E6EFEB;
+    --card: #111E1A;
+    --sidebar: #0F1B17;
+    --sidebar-muted: #8DA29A;
+    --secondary: #22332D;
+    --muted: #16241F;
+    --muted-foreground: #9AAEA6;
+    --border: #1F302A;
+    --border-strong: #2C413A;
+    --input: #3A5149;
+    --destructive: #F07A70;
+    --destructive-foreground: #3A1714;
+    --success: #B7E6A3;
+    --success-foreground: #1B3315;
+    --warning: #3B2014;
+    --warning-foreground: #FFC9AC;
+    --info: #6FA8E8;
+    --info-foreground: #0A2340;
+    --chart-0: #2C413A;
+    --chart-1: #6DBE50;
+    --chart-4: #D0552F;
+    --chart-5: #C23B4A;
+    --pill-1: #1B3315; --label-1: #B7E6A3;
+    --pill-2: #4A3A12; --label-2: #FFE08A;
+    --pill-3: #4F2C14; --label-3: #FFC9A0;
+    --pill-4: #4E2419; --label-4: #FFB9A6;
+    --pill-5: #4A1A22; --label-5: #FFC0CB;
+    --shadow-1: 0 1px 2px rgba(0,0,0,.4);
+    --shadow-pop: 0 16px 40px -8px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4);
+  }
+}
+:root, #preview {
+  --primary: var(--brand); --primary-foreground: var(--brand-on);
+  --accent: var(--brand-soft); --accent-foreground: var(--brand-soft-on);
+  --ring: var(--brand); --card-foreground: var(--foreground);
+  --popover: var(--foreground); --popover-foreground: var(--card);
+  --secondary-foreground: var(--foreground);
+  --danger: var(--destructive); --danger-foreground: var(--destructive-foreground);
+  --sidebar-foreground: var(--foreground); --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground); --sidebar-border: var(--border);
+  --sidebar-primary: var(--primary); --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-ring: var(--ring);
+  --ink: var(--foreground); --ink2: var(--muted-foreground); --ink3: var(--ink2);
+  --paper: var(--background); --sheet: var(--card); --edge: var(--border-strong); --line: var(--border);
+  --k0: var(--chart-0); --k1: var(--chart-1); --k2: var(--chart-2);
+  --k3: var(--chart-3); --k4: var(--chart-4); --k5: var(--chart-5);
+  --body: var(--font); --head: var(--font);
+}

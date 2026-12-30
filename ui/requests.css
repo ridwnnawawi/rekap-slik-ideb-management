@@ -1,0 +1,94 @@
+#pendingCount { margin-left: auto; padding: 1px 7px; border-radius: 10px; background: var(--accent); color: var(--accent-foreground); font-size: 12px; }
+#rail .railfoot > button { gap: 9px; }
+.reqLink, .reqPhases, .reqSearch, .reqTop, #requestDialog footer, .reqSection, .reqExtras, .reqMatch { display:flex; align-items:center; gap:10px; }
+.reqLink { color:var(--accent-foreground); background:var(--accent); padding:10px 14px; border-radius:var(--radius); flex-wrap:wrap; }
+.reqLink .link { margin-left:auto; }
+.requests > .head .who { flex-basis:265px; }
+.reqPhases { flex-wrap:wrap; gap:6px; margin-block:14px; }
+.reqPhases button { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:var(--radius); background:var(--card); padding:8px 11px; font-size:13px; font-weight:500; }
+.reqPhases b { color:var(--ink2); font-weight:600; }
+.reqPhases button[aria-pressed=true], .reqPhases button:hover { border-color:var(--primary); color:var(--accent-foreground); background:var(--accent); }
+.reqPhases button[aria-pressed=true] b { color:inherit; }
+.reqSearch { flex-wrap:wrap; margin:18px 0; font-size:13px; }
+.reqSearch label { display:flex; align-items:center; gap:6px; }
+.reqSearch input[type=checkbox] { width:15px; height:15px; accent-color:var(--primary); }
+.reqSearch select { max-width:200px; }
+.reqSearch .link, .reqExtras .link, .reqTable .link, #resetOptions, #requestDialog .link { color:var(--primary); }
+#reqSearch { flex:1; min-width:200px; }
+.reqSearch input:not([type=checkbox]), #requestDialog input, #requestDialog select {
+  border:1px solid var(--edge); border-radius:8px; background:var(--card); padding:7px 9px;
+  font:400 13px/1.5 var(--body); min-height:36px; text-overflow:ellipsis;
+}
+.reqStage { display:inline-block; padding:4px 8px; border-radius:6px; color:var(--ink2); background:var(--muted); white-space:nowrap; font-size:12px; font-weight:600; }
+.reqStage.s0 { background:var(--warning); color:var(--warning-foreground); }
+.reqStage.s2 { background:var(--muted); color:var(--info); }
+.reqStage.s3 { background:var(--accent); color:var(--accent-foreground); }
+.reqStage.s4 { background:var(--pill-1); color:var(--label-1); }
+.requests .scrollTable { overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:12px; }
+.reqTable { min-width:770px; font-size:13px; }
+.reqTable tr[data-work] { cursor:pointer; }
+.reqTable tr[data-work]:hover { background:var(--muted); }
+.reqTable tr:last-child td { border:0; }
+.reqTable td, .reqTable th { padding:12px 10px; vertical-align:middle; text-align:left; }
+.reqTable th { background:var(--muted); white-space:nowrap; }
+.reqTable td { overflow-wrap:anywhere; max-width:250px; }
+.reqTable td:nth-child(2) { min-width:148px; }
+.requests .reqTable :is(td,th):first-child { min-width:48px; width:6%; }
+.reqTable td:last-child { min-width:104px; }
+.reqTable td:last-child .link { display:flex; margin-block:3px; }
+.reqTable small { margin-top:3px; }
+.reqTable .link { font-size:13px; overflow-wrap:anywhere; }
+.reqEmpty { text-align:center; padding:65px 18px; background:var(--card); border:1px dashed var(--input); border-radius:12px; }
+.reqEmpty > svg { color:var(--primary); margin-bottom:15px; }
+.reqEmpty p { color:var(--ink2); margin:8px 0 18px; }
+.requests > .hint { margin-top:18px; }
+#requestDialog { padding:0; width:min(96vw,560px); max-width:none; max-height:94vh; overflow:hidden; }
+#requestDialog.wide { width:min(96vw,1040px); }
+#requestDialog[open] { display:flex; flex-direction:column; }
+.reqTop { padding:14px 22px; border-bottom:1px solid var(--line); justify-content:space-between; }
+.reqTop button, .reqLine > button { display:grid; place-items:center; border:none; background:transparent; border-radius:var(--radius); width:30px; height:30px; }
+.reqTop button:hover,.reqLine > button:hover {background:var(--muted);}
+#reqForm { display:flex; flex-direction:column; min-height:0; }
+.reqBody { padding:18px 24px; overflow:auto; display:flex; flex-direction:column; gap:12px; overflow-wrap:anywhere; }
+.reqBody > * { flex-shrink:0; }
+.reqBody h3 { font-size:17px; margin:0; }
+#requestDialog p { margin:0; }
+.reqBody label { display:grid; gap:5px; font-weight:600; font-size:13px; min-width:0; }
+.reqBody input, .reqBody select { width:100%; min-width:0; }
+.reqGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.reqGrid.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.reqSection { justify-content:space-between; }
+.reqSection + .hint { margin-top:-10px !important; }
+.reqLine { display:grid; grid-template-columns:1.2fr 1.5fr 1fr 1fr .85fr 30px; gap:9px; align-items:end; margin:0; padding:14px 0; border-block-start:1px solid var(--line); }
+.reqLine > button { margin-bottom:3px; }
+.reqLine:only-child > button { visibility:hidden; }
+.reqSteps { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+.reqSteps span { color:var(--ink2); background:var(--muted); padding:8px 10px; font-size:13px; border-radius:7px; }
+.reqSteps .live { color:var(--primary-foreground); background:var(--primary); font-weight:600; }
+.reqSteps .past { color:var(--accent-foreground); background:var(--accent); }
+.reqIdentity { padding:10px 14px; border-radius:var(--radius); background:var(--muted); user-select:text; }
+.reqIdentity summary { cursor:pointer; }
+.reqIdentity summary b { float:right; color:var(--primary); font-size:13px; }
+.reqIdentity .reqGrid { margin-top:12px; }
+.reqMatch { align-items:end; }
+#reqChoice { min-width:0; flex:1; }
+.reqExtras { flex-wrap:wrap; gap:22px; }
+.reqExtras:empty {display:none;}
+.reqPreview { overflow:auto; font-size:13px; }
+.reqPreview th { position:sticky; top:0; background:var(--muted); }
+.reqPreview td { padding-block:6px; }
+#requestDialog footer { flex:none; border-top:1px solid var(--line); padding:14px 22px; justify-content:flex-end; }
+#reqError { flex:1; color:var(--destructive); font-size:13px; overflow-wrap:anywhere; }
+.issue { color:var(--destructive); }
+#requestDialog[aria-busy=true] { cursor:wait; }
+@media screen and (max-width:1050px) {
+  .reqLine { grid-template-columns:1.3fr 1.3fr 1fr; }
+  .reqBody { padding:16px; }
+  .reqGrid.three { gap:8px; }
+}
+@media screen and (max-height:700px) {
+  #rail .railfoot { padding:7px 10px; }
+  #rail .railfoot > button { padding:6px 10px; }
+  .brand { padding-block:14px; }
+}
+

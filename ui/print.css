@@ -1,0 +1,13 @@
+@page {
+  size: A4 portrait; margin: 10mm;
+  @bottom-left { content: "iDeb Recap    ·    Rahasia"; font: 9px "Segoe UI", sans-serif; }
+  @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font: 9px "Segoe UI", sans-serif; }
+}
+@page wideLegal { size: legal landscape; margin: 10mm; }
+@page wideLetter { size: letter landscape; margin: 10mm; }
+#print[data-paper=legal] { page: wideLegal; }
+#print[data-paper=letter] { page: wideLetter; }
+html, body { height: auto; overflow: visible; background: var(--card); font-size: 10.5px; }
+#reading, #app, #toast, #tip, #drop, dialog { display: none !important; }
+#print { display: block; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+dialog::backdrop { display: none !important; background: transparent !important; }

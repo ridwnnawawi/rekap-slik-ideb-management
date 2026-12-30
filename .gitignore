@@ -1,0 +1,11 @@
+/target/
+/gen/
+/shots/
+node_modules/
+# data pengguna & koneksi tidak pernah masuk repo
+library.json
+pengajuan.json
+koneksi.json
+*.xlsx
+!tests/fixtures/*.xlsx
+.env

@@ -1,0 +1,127 @@
+# iDeb Recap 1.2.0
+
+Aplikasi desktop (Windows, Tauri 2) untuk mengelola proses iDeb SLIK di bank, BPR, dan BPRS: pengajuan marketing → persetujuan SPV → proses petugas di SLIK Web OJK → rekap hasil iDeb untuk marketing.
+
+Repositori ini **tidak berisi data nasabah**. Aplikasi mulai kosong; data tersimpan di komputer pemakai (`%APPDATA%`) atau di database SQL Server kantor. "Data contoh" di Pengaturan hanya berisi debitur fiktif.
+
+Unduh: halaman [Releases](../../releases) (installer `.exe` atau portable `.rar`). Butuh Windows 10/11 x64 dengan WebView2.
+
+| Antrean petugas | Data untuk SLIK Web | Hasil untuk marketing |
+|---|---|---|
+| ![](docs/db-petugas.png) | ![](docs/salin-slik.png) | ![](docs/db-hasil-baru.png) |
+
+## Baru di 1.2
+- Jenis ID: NIK (16 digit), NPWP (15/16), SIM (12–14), Paspor (huruf+angka, tanda baca dibuang sesuai SEOJK 3/2021).
+- Tanggal lahir dan jenis kelamin nasabah (kata kunci pencarian kombinasi data di SLIK Web).
+- Petugas: tombol salin per kolom dan "Salin semua" di kotak **Data untuk SLIK Web OJK**; ikon salin nama/No. ID langsung di tabel antrean.
+- Ekspor Excel menambah kolom TANGGAL LAHIR, JENIS KELAMIN, JENIS ID (kolom A–L tetap format lama).
+
+Build: `cargo build --release` lalu `npx @tauri-apps/cli@2.13.1 bundle --bundles nsis`. Tes: `cargo test`, `node tests/{e2e,requests,exchange,filters,layouts,database}.mjs`.
+
+## Alur iDeb di database kantor (baru di 1.0)
+
+1. **Admin** membuka **Pengaturan → Hubungkan ke database kantor**, mengisi server SQL Server (mis. `10.0.0.5,1433`), nama database (mis. `IdebRecap`) dan login SQL, klik **Cek koneksi**, lalu **Siapkan database** dan buat akun admin pertama. Aplikasi mulai ulang ke layar masuk. Ulangi pengaturan koneksi sekali di tiap PC pemakai (sandi SQL disimpan terenkripsi, hanya untuk PC itu).
+2. Admin membuat pengguna di menu **Pengguna**: SPV dulu, lalu marketing (isi **nama AO persis seperti kolom AO di register**, mis. `AGUNG`, dan pilih SPV-nya), lalu petugas iDeb. Setiap pengguna mengganti sandi awal saat pertama masuk. Akun terkunci setelah 5 kali salah sandi; admin bisa membuka kuncinya.
+3. **Marketing** klik **Ajukan iDeb**, isi nasabah (bisa beberapa sekaligus) dan tujuan, lalu **Kirim ke SPV**. Marketing hanya melihat pengajuan AO miliknya.
+4. **SPV** melihat pengajuan timnya di **Beranda / Persetujuan**, lalu **Setujui** (masuk antrean, dapat nomor urut register) atau **Tolak** dengan alasan.
+5. **Petugas iDeb** melihat **Antrean iDeb**, memproses di situs OJK, lalu **Unggah hasil iDeb** (atau seret file ke Beranda/Antrean). Hasil otomatis ditautkan ke pengajuan yang No. ID-nya sama, dan file aslinya disimpan di database.
+6. **Marketing** melihat **Hasil baru**, membuka rekap, mencetak/ekspor PDF, dan mengunduh **File asli** OJK. Pembukaan pertama tercatat sebagai serah terima (AO penerima + tanggal diterima).
+7. **Log aktivitas** (admin) mencatat masuk/keluar, gagal masuk, pengajuan, keputusan SPV, unggah, buka hasil, cetak, ekspor dan perubahan pengguna.
+
+Register Excel "DAFTAR OJK CHEKING" tetap bisa diekspor (Semua pengajuan → Ekspor Excel) dan register lama bisa diimpor. Data yang tersimpan lokal di PC petugas bisa disalin ke database lewat **Pengaturan → Pindahkan data lokal komputer ini**.
+
+Tanpa database kantor, aplikasi berjalan seperti versi 0.x (**mode lokal**, satu PC, tanpa login). Uji alur database: `node tests/database.mjs` (butuh SQL Server uji lewat TCP, lihat `IDEB_TEST_SQL`).
+
+Catatan keamanan: pembatasan lihat per marketing/SPV dijalankan oleh aplikasi. Login SQL di tiap PC tidak diketahui pengguna, tetapi siapa pun yang memegang login SQL itu bisa membaca seluruh tabel. Gunakan login SQL khusus aplikasi dengan hak hanya pada database ini.
+
+Jalankan **iDeb Recap.exe** di Windows x64 dengan WebView2. Layar utama selalu dimulai tanpa debitur terpilih. Klik **Buka file SLIK** di tengah atau tekan **Ctrl+O**. Gunakan Ctrl atau Shift untuk memilih beberapa file dalam dialog Windows, atau seret semuanya ke jendela. Aplikasi menerima PDF, TXT, JSON dan IDEB. PDF berpassword akan meminta kata sandi.
+
+## Dari permintaan marketing sampai pembiayaan
+
+Pilih **Pengajuan SLIK** di kiri bawah. Angka di sebelah menu menghitung pengajuan yang belum dicatat sebagai diterima AO. Untuk melanjutkan pekerjaan, klik nama nasabah di tabel. Pencarian mencakup nama, nomor identitas, AO, nomor formulir, petugas, dan kode reff.
+
+1. **Diajukan**. Marketing memilih **Formulir marketing**, mengisi AO dan tanggal, lalu memasukkan identitas nasabah. Gunakan **Tambah nasabah** untuk membuat satu formulir berisi beberapa nama. Nomor ID berupa 15 atau 16 digit. Simpan melalui **Ajukan permintaan**. Setiap nasabah diproses sendiri dengan nomor formulir yang sama.
+2. **Tercatat**. Petugas memeriksa data, memasukkan nama petugas dan memilih **Catat pengajuan**. Nomor urut register diambil dari nomor terakhir pada bulan masuk. Jika tanggal masuk belum diisi, aplikasi memakai waktu komputer saat pencatatan. Klik **Ubah data** untuk melengkapi tempat lahir, kabupaten atau kota, jenis dokumen dan identitas.
+3. **Proses iDeb**. Klik **Mulai proses iDeb**. Petugas melakukan pemeriksaan sendiri di situs iDeb OJK. Simpan kode reff dan catatan melalui **Simpan perubahan**. Aplikasi tidak masuk ke situs OJK dan tidak meminta kredensial OJK.
+4. **Hasil jadi**. Klik **Buka file hasil** atau gunakan riwayat. Pilih laporan yang cocok, periksa nama, nomor laporan, posisi data dan tanggal, lalu pilih **Simpan hasil**. Hanya laporan dengan nomor identitas atau NPWP yang sesuai yang ditawarkan. Nama saja tidak dipakai untuk menautkan hasil. File yang diimpor akan tersedia juga di Riwayat rekap. Untuk beberapa hasil sekaligus, gunakan **Buka file SLIK** dan pilih pengajuannya dari ringkasan tiap debitur.
+5. **Diterima AO**. Setelah hasil benar-benar diterima, isi AO penerima dan pilih **Catat serah terima**. Waktu jadi dan diterima bisa diisi manual atau mengikuti waktu klik tahap terkait. Marketing dapat membuka **Lihat rekap** dan **Analisis pembiayaan** untuk menyiapkan pengajuan. Keputusan pembiayaan tetap pada petugas yang berwenang.
+
+### Pertukaran file dan rekap bulanan
+
+- Pada komputer yang sama, formulir langsung masuk daftar. Untuk komputer terpisah, marketing memilih **Formulir Excel** saat selesai mengajukan. Kirim melalui jalur internal yang disetujui. Petugas memilih **Impor Excel** dan memeriksa pratinjau. File formulir hanya berisi isian marketing. Hasil dan catatan internal petugas tidak ikut di dalamnya.
+- **Impor Excel** membaca berkas .xlsx hingga 8 MB dengan data pada lembar pertama dan judul kolom A–L seperti contoh November. Kolomnya berurutan dari NO, NO ID, NAMA, TEMPAT LAHIR, KAB/KOTA, AO, TANGGAL MASUK, KODE REFF, TANGGAL JADI, AO PENERIMA, TANGGAL DITERIMA hingga KELENGKAPAN. Gunakan tipe teks untuk NO ID agar angka nol di depan dan digit terakhir tetap utuh. Excel dengan banyak sheet perlu menyimpan register sebagai satu lembar terpisah terlebih dahulu.
+- Periksa jumlah baris baru dan baris yang dilewati sebelum menekan **Impor**. Baris yang hanya berisi nomor diabaikan. Impor ulang melewati ID pengajuan yang sama atau nomor identitas dan waktu yang sama. Impor tidak menimpa catatan yang sudah ada. Tanggal tidak berurutan diberi tanda. Untuk register lama, tahap mengikuti tanggal dan AO penerima pada sumber, sedangkan tautan laporan harus dipilih sendiri.
+- **Ekspor Excel** menyimpan salinan sesuai filter. Gunakan **Atur ulang** untuk menampilkan semuanya. Kolom A–L mengikuti format sumber, dilanjutkan catatan dan informasi proses. Pilih nama file baru bila ingin menyimpan rekap berikutnya. Hasil SLIK per nasabah bisa dibagikan lewat ekspor PDF yang tersedia pada halaman debitur.
+- Aplikasi menyimpan data lokal pada profil Windows yang dipakai. Tidak ada sinkronisasi otomatis, akun marketing terpisah atau pembatasan akses berdasarkan peran. Batasi akses ke komputer dan salinan Excel atau PDF yang memuat identitas.
+
+## Layar awal dan riwayat
+
+- Pilih nama di **Riwayat rekap** untuk membuka hasil yang tersimpan. Cari nama atau NIK dengan **Ctrl+F**. Tombol di sebelah kolom pencarian membuka filter dan urutan riwayat. Pilih **Dibuka dalam sesi ini** untuk menampilkan laporan yang dibuka atau dipilih sejak aplikasi dijalankan atau sejak Clear terakhir.
+- **Tampilkan semua**, **Tampilkan aktif**, dan **Tampilkan lunas** membuka daftar fasilitas debitur terpilih. **Filter & urutkan** menyediakan pilihan pelapor, kondisi lainnya, urutan nama, nilai, kualitas, tunggakan atau jatuh tempo. Gunakan **Atur ulang** lalu **Terapkan** untuk mengembalikan pilihan.
+- **Lunas** mengikuti keterangan pelunasan atau kode 02 pada sumber. Hapus buku dan saldo nol saja tidak masuk daftar lunas. Pada rekap yang hanya menyediakan saldo, pilih **Filter & urutkan** lalu **Saldo nol**. Pilihan **Aktif** pada rekap tersebut menampilkan fasilitas bersaldo positif.
+- Filter tampilan tidak mengubah nilai analisis dan tidak membatasi ekspor. Atur cakupan cetak di pratinjau laporan. **Rekap semua** mencakup semua hasil yang dapat dibaca di riwayat.
+- Tekan **Clear** di kiri atas untuk kembali ke layar awal. Pilihan debitur, pencarian, filter, urutan, dan antrean PDF terkunci dikosongkan. Buka ulang file yang masih terkunci jika diperlukan. Riwayat, catatan analis, tema dan pengaturan tetap tersimpan. **Hapus debitur ini** pada tab Identitas adalah tindakan terpisah yang meminta konfirmasi.
+- Data contoh tersedia di **Pengaturan**. Tangkapan layar dan contoh laporan dalam folder `pratinjau` menggunakan data rekaan.
+
+## Membaca hasil
+
+1. Cocokkan nama, identitas dan posisi data dengan laporan. Di **Identitas**, bandingkan data pokok dari masing-masing pelapor. Beberapa baris identitas dapat merujuk pada debitur yang sama.
+2. Pada **Ringkasan**, cocokkan baki debet dengan angka sumber. Baki debet adalah sisa pokok. Tunggakan pokok, bunga atau imbalan, dan denda ditampilkan terpisah. Hindari menambahkan kembali tunggakan pokok ke baki debet. [Panduan membaca Informasi Debitur OJK](https://ojk.go.id/id/kanal/perbankan/Documents/Pages/Sistem-Layanan-Informasi-Keuangan-SLIK/Informasi%20Debitur.pdf#page=2)
+3. Bandingkan kualitas fasilitas aktif dengan kualitas terburuk pada 24 periode pelaporan. Kode 1 berarti lancar, 2 dalam perhatian khusus, 3 kurang lancar, 4 diragukan, dan 5 macet. Kualitas dan jumlah hari mengikuti data pelapor. Bulan kosong menunjukkan data yang tidak tersedia. [Cara membaca informasi debitur SLIK](https://www.ojk.go.id/id/kanal/perbankan/Documents/Pages/Sistem-Layanan-Informasi-Keuangan-SLIK/Tata%20Cara%20Membaca%20Informasi%20Debitur%20SLIK.pdf)
+4. Klik nama pelapor untuk melihat fasilitasnya. Di **Fasilitas & riwayat**, gunakan filter status atau tunggakan. Arahkan penunjuk ke grafik untuk melihat bulan, kualitas dan hari tunggakan. Klik fasilitas untuk memeriksa tanggal, plafon, bunga, kondisi, dan halaman sumber bila tersedia.
+5. **Excel** menghasilkan lembar Ringkasan, Per pelapor, Fasilitas, Riwayat 24 bulan, dan Agunan. Urutan fasilitas menghubungkan baris riwayat dengan fasilitas saat nomor rekening kosong.
+
+## Tema, cetak, dan ekspor PDF
+
+Pilih **Terang**, **Gelap** atau **Sistem** di kiri bawah atau melalui **Pengaturan**. Aplikasi mengingat pilihan di komputer ini. Warna merek biru dan putih, huruf Geist yang dibawa aplikasi. Warna terpusat di `ui/theme.css`, gaya komponen di `ui/brand.css`. Warna kolektibilitas 1–5 tetap hijau sampai merah. Lembar cetak tetap berlatar putih.
+
+1. Pilih debitur dan tekan **Ekspor PDF**, **Cetak** atau **Ctrl+P**. Untuk tabel lintas debitur, gunakan **Rekap semua** lalu **Ekspor PDF**. Urutannya mengikuti tabel di layar.
+2. Pilih model. Pilihan awal mengikuti Report 3 di aplikasi lama. Aplikasi mengingat model terakhir. Pratinjau dapat diperbesar dan digulir. Pembagian halaman dan nomor halaman muncul saat cetak atau di PDF.
+3. Report 1–6 menampilkan fasilitas berjalan saat pertama dibuka. Centang **Sertakan fasilitas nonaktif dan lunas** jika diperlukan. Tabel mengikuti pilihan ini. Ringkasan angsuran berjalan tetap memakai fasilitas aktif dan riwayat terburuk memasukkan seluruh fasilitas.
+4. Di Report 3 perorangan, **Laporan pasangan** muncul bila ada laporan perorangan lain yang bisa dipilih. Pilih hanya pasangan yang sudah dikonfirmasi. Periksa identitas dan posisi data keduanya. Baki debet dan kewajiban berjalan dijumlahkan. DSR menggunakan penghasilan yang diisi pada pemohon. Periksa kembali jika ada fasilitas yang sama di dua laporan.
+5. Klik **Ekspor PDF** di kanan bawah dan pilih lokasi file, atau klik **Cetak** untuk memilih printer. Simpan hasil yang memuat identitas dan informasi kredit di folder yang terlindungi. PDF hasil ekspor tidak diberi kata sandi.
+
+| Model | Isi utama | Kertas |
+| --- | --- | --- |
+| Report 1 | Rincian kredit, kolektibilitas dan hari tunggakan per bulan selama 24 bulan | Legal mendatar |
+| Report 2 | Rincian kredit, bunga, denda, restrukturisasi dan angsuran | Legal mendatar |
+| Report 3 | Kredit dan agunan, klasifikasi Kol 1, 2, dan 3–5, pilihan laporan pasangan | Legal mendatar |
+| Report 4 | Kelompok pelapor, kondisi, kolektibilitas dan jumlah rekening | A4 tegak |
+| Report 5 | Daftar fasilitas, agunan, bukti dan nilai agunan bila tersedia | Letter mendatar |
+| Report 6 | Jumlah rekening, plafon awal dan baki debet menurut kolektibilitas | Letter mendatar |
+| Analisis lengkap | Identitas, seluruh fasilitas, grafik 24 bulan, agunan dan analisis pembiayaan | A4 tegak |
+| Rekap semua | Daftar hasil SLIK, baki debet, angsuran, kualitas terburuk dan status tinjauan | Letter mendatar |
+
+Report 1–3 juga memuat pengajuan, catatan analis dan ruang tanda tangan. Jangka waktu dihitung dari selisih bulan mulai dan jatuh tempo. Angsuran yang dihitung aplikasi diberi label **Estimasi**. Tanda pisah pada riwayat menunjukkan bulan yang tidak tersedia. Model ini mengadaptasi kolom dan ukuran kertas dari aplikasi terdahulu. Contoh di `pratinjau` memakai data simulasi.
+
+## Dasar perhitungan
+
+- Pada iDeb, tabel per pelapor menjumlahkan plafon dari rincian aktif. Plafon efektif dalam ringkasan sumber disajikan tersendiri. Laporan dapat mencakup fasilitas lunas dengan riwayat yang masih masuk dalam jendela 24 bulan.
+- Pada rekap cetak mendatar, saldo positif dipakai sebagai tanda fasilitas berjalan. Aplikasi memakai plafon awal, angsuran tercetak, dan bulan terakhir yang berisi data. Kolom tunggakan pokok dan nilai agunan yang tidak tercantum dibiarkan kosong. Informasi kredit yang dicetak tersedia di detail.
+- Angsuran manual dari analis mendapat prioritas. Jika angka sumber kosong, estimasi menggunakan baki debet dibagi sisa bulan ditambah bunga bulanan atas saldo. Untuk tanggal jatuh tempo kosong, asumsi aplikasi adalah 5% dari baki debet. Jika sudah jatuh tempo, estimasi sebesar baki debet. Batas analisis awal merupakan contoh dan bisa diubah lewat **Pengaturan**.
+- Hasil pindai tanpa lapisan teks memerlukan file unduhan asli. Untuk susunan yang berbeda, periksa catatan impor. Status saldo cocok hanya memeriksa total baki debet.
+
+## Data lama dan pengembangan
+
+Register disimpan di `%APPDATA%\id.idebrecap.app\pengajuan.json`, terpisah dari `library.json`. Tombol **Clear** mempertahankan keduanya. Untuk cadangan atau pemindahan data, tutup aplikasi dan salin kedua file bersama-sama. Versi sebelumnya tidak membaca register pengajuan. Untuk menghapus hasil yang masih digunakan, ubah pilihan hasil menjadi kosong dan simpan perubahan pada pengajuan terkait terlebih dahulu.
+
+Data tersimpan lokal dalam `%APPDATA%\id.idebrecap.app\library.json`. Tutup aplikasi sebelum membuat salinan cadangan. Untuk memulihkan, tutup aplikasi dan kembalikan salinan ke lokasi tersebut. Gunakan **Buka ulang PDF** pada entri lama yang gagal dibaca. Entri lama tanpa nama dikecualikan dari rekap sampai dibaca ulang. Bila nomor laporan terdeteksi cocok, impor memperbarui hasil dan mempertahankan catatan analis.
+
+Kode menggunakan Tauri 2, Rust, JavaScript, CSS dan PDF.js lokal. Jalankan dari folder proyek pada Windows dengan Rust MSVC, Windows SDK, WebView2, Node.js dan dependensi Cargo yang terkunci di `Cargo.lock`.
+
+```powershell
+$env:REKAP_FIXTURE_DIR = (New-Item -ItemType Directory -Force -Path shots).FullName
+cargo test --locked
+node tests/pdf.mjs
+node tests/layouts.mjs
+node tests/filters.mjs
+cargo build --locked
+node tests/e2e.mjs
+node tests/requests.mjs
+node tests/exchange.mjs
+cargo build --release --locked
+npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri bundle --bundles nsis --no-binary-patching
+```
+
+Build rilis menghasilkan `target\release\ideb-recap.exe`. Pengujian desktop menggunakan data simulasi dan direktori terpisah. Aplikasi memakai Tauri 2 dan WebView2 untuk mempertahankan penyimpanan lokal, pilihan file Windows dan ekspor PDF langsung. [Distribusi Windows Tauri](https://v2.tauri.app/distribute/windows-installer/)
+

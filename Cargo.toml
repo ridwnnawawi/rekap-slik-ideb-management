@@ -1,0 +1,42 @@
+[package]
+name = "ideb-recap"
+version = "1.2.0"
+edition = "2021"
+description = "Pembaca hasil SLIK (iDeb) untuk analis pembiayaan"
+
+[[bin]]
+name = "ideb-recap"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# custom-protocol: a plain `cargo build` already carries the UI inside the program.
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rust_xlsxwriter = "0.107"
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
+# Database kantor (SQL Server) untuk banyak pengguna
+tiberius = { version = "0.12", default-features = false, features = ["tds73", "winauth", "native-tls", "sql-browser-tokio"] }
+tokio = { version = "1", features = ["rt", "net", "time"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha2 = "0.10"
+getrandom = "0.2"
+
+# Hash sandi (PBKDF2) terlalu lambat tanpa optimasi saat uji
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_SystemInformation"] }

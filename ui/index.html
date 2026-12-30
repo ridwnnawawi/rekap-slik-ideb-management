@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>iDeb Recap</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="reports.css">
+<link rel="stylesheet" href="requests.css">
+<link rel="stylesheet" href="brand.css">
+<link rel="stylesheet" href="print.css" media="print">
+</head>
+<body>
+<div id="app">
+  <aside id="rail">
+    <div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1D5B9E"/><rect x="6" y="7" width="3.2" height="18" rx="1.6" fill="#fff"/><rect x="11.4" y="12" width="3.2" height="13" rx="1.6" fill="#fff"/><rect x="16.8" y="16" width="3.2" height="9" rx="1.6" fill="#fff"/><circle cx="23.5" cy="10" r="4.2" fill="#4A9C2D" stroke="#1D5B9E" stroke-width="1.4"/><path d="m21.6 10 1.3 1.3 2.5-2.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>iDeb Recap</b><small>Lembaga Anda</small></span></div>
+    <div id="who" hidden></div>
+    <nav id="menu" aria-label="Menu"></nav>
+    <div class="sessionActions">
+      <button id="open" class="open" data-icon="folder" title="Buka satu atau beberapa file SLIK (Ctrl+O)" hidden>Buka file</button>
+      <button id="clear" data-do="clear" class="btn" data-icon="reset" title="Kembali ke awal tanpa menghapus riwayat rekap" hidden>Clear</button>
+    </div>
+    <div id="locked"></div>
+    <div class="listHead"><span>Riwayat rekap</span><span id="total"></span></div>
+    <div id="historyTools" hidden>
+      <label class="find" data-icon="search"><span class="sr">Cari nama atau nomor identitas</span><input id="find" type="search" placeholder="Nama atau NIK" autocomplete="off" spellcheck="false"></label>
+      <button id="historyFilter" class="btn" data-options="history" data-icon="filter" title="Filter dan urutkan riwayat" aria-label="Filter dan urutkan riwayat" aria-haspopup="dialog"></button>
+      <button id="historyReset" hidden title="Atur ulang filter dan urutan riwayat"></button>
+    </div>
+    <nav id="list" aria-label="Riwayat rekap debitur"></nav>
+    <div class="railfoot"><button data-go="atur" data-icon="settings">Pengaturan</button>
+      <button id="logout" data-icon="logout" hidden>Keluar</button>
+      <div class="modes" role="group" aria-label="Tema tampilan">
+        <button data-mode="light" data-icon="sun">Terang</button>
+        <button data-mode="dark" data-icon="moon">Gelap</button>
+        <button data-mode="system" data-icon="monitor" title="Ikuti tema sistem">Sistem</button>
+      </div>
+    </div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="drop" hidden><p>Lepaskan satu atau beberapa file SLIK di sini</p></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="reading" role="status" hidden><span></span><progress></progress></div>
+<div id="tip" role="tooltip" hidden></div>
+<input type="file" id="reqExcel" hidden accept=".xlsx">
+<dialog id="requestDialog" aria-labelledby="reqTitle"></dialog>
+<dialog id="aksesDialog"></dialog>
+<dialog id="options" aria-labelledby="optionsTitle">
+  <form method="dialog">
+    <h2 id="optionsTitle"></h2>
+    <div id="optionFields"></div>
+    <div class="acts">
+      <button id="resetOptions" class="link" type="button" data-icon="reset">Atur ulang</button>
+      <button class="btn" type="button" id="cancelOptions">Batal</button>
+      <button class="btn main" value="apply">Terapkan</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="ask"><form method="dialog"><h2></h2><p></p><div class="acts"><button value="no" class="btn">Batal</button><button value="yes" class="btn main"></button></div></form></dialog>
+<dialog id="pass"><form method="dialog"><h2>File ini berpassword</h2><p><b></b><br>Masukkan password PDF untuk membukanya. Password hanya dipakai sekali dan tidak disimpan.</p>
+  <label class="field"><span>Password PDF</span><span class="in"><input type="password" autocomplete="off" spellcheck="false" required></span></label>
+  <p class="wrong" role="alert"></p><label class="see"><input type="checkbox"> Tampilkan password</label>
+  <div class="acts"><button type="button" class="btn">Nanti saja</button><button value="yes" class="btn main">Buka file</button></div></form></dialog>
+<dialog id="reports" aria-labelledby="reportTitle">
+  <header><h2 id="reportTitle">Pratinjau laporan</h2><button id="closeReport" aria-label="Tutup pratinjau" title="Tutup (Esc)" data-icon="close"></button></header>
+  <div class="reportWorkspace">
+    <div class="reportOptions">
+      <fieldset id="modelList"><legend>Model laporan</legend></fieldset>
+      <label id="includeLine"><input type="checkbox" id="includeClosed"> Sertakan fasilitas nonaktif dan lunas</label>
+      <label id="partnerLine">Laporan pasangan<select id="partner"></select></label>
+      <p class="hint" id="reportMeta"></p>
+      <button type="button" class="btn" id="zoomReport">Perbesar ke 100%</button>
+    </div>
+    <div class="previewArea" tabindex="0" aria-label="Isi laporan">
+      <div class="reportPage" id="preview"></div>
+    </div>
+  </div>
+  <footer><span id="reportState" role="status"></span><button class="btn" id="printReport" data-icon="print">Cetak</button><button id="saveReport" class="btn main" data-icon="save">Ekspor PDF</button></footer>
+</dialog>
+<section class="reportPage" id="print"></section>
+<script type="module" src="app.js"></script>
+</body>
+</html>
