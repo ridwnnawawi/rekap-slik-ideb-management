@@ -1,6 +1,6 @@
 [package]
 name = "ideb-recap"
-version = "1.2.0"
+version = "1.4.0"
 edition = "2021"
 description = "Pengelolaan proses iDeb SLIK: pengajuan, persetujuan, proses dan rekap hasil"
 authors = ["Ridwan Nawawi"]

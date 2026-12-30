@@ -1,5 +1,6 @@
 // Masuk, koneksi database kantor, pengguna, dan log aktivitas.
 import { esc, icon } from './summary.js';
+import { officeName } from './theme.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const PERAN = { admin: 'Admin', petugas: 'Petugas iDeb', spv: 'SPV', marketing: 'Marketing' };
@@ -10,8 +11,8 @@ export function initAkses(services) { api = services; }
 /* ---------- masuk ---------- */
 export function loginPage(session, error = '') {
   return `<section class="login" aria-label="Masuk">
-    <svg class="logo big" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1D5B9E"/><rect x="6" y="7" width="3.2" height="18" rx="1.6" fill="#fff"/><rect x="11.4" y="12" width="3.2" height="13" rx="1.6" fill="#fff"/><rect x="16.8" y="16" width="3.2" height="9" rx="1.6" fill="#fff"/><circle cx="23.5" cy="10" r="4.2" fill="#4A9C2D" stroke="#1D5B9E" stroke-width="1.4"/><path d="m21.6 10 1.3 1.3 2.5-2.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <h1>iDeb Recap</h1><p class="ids">Pengelolaan pengajuan iDeb · Lembaga Anda</p>
+    <svg class="logo big" viewBox="0 0 32 32" aria-hidden="true"><rect class="logoBg" width="32" height="32" rx="8"/><rect x="6" y="7" width="3.2" height="18" rx="1.6" fill="#fff"/><rect x="11.4" y="12" width="3.2" height="13" rx="1.6" fill="#fff"/><rect x="16.8" y="16" width="3.2" height="9" rx="1.6" fill="#fff"/><circle class="logoRing" cx="23.5" cy="10" r="4.2" fill="#4A9C2D" stroke-width="1.4"/><path d="m21.6 10 1.3 1.3 2.5-2.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1>iDeb Recap</h1><p class="ids">Pengelolaan pengajuan iDeb${officeName() ? ' · ' + esc(officeName()) : ''}</p>
     <form id="loginForm" autocomplete="off">
       <label class="field"><span>Nama pengguna</span><span class="in"><input name="login" autocomplete="username" spellcheck="false" required autofocus></span></label>
       <label class="field"><span>Sandi</span><span class="in"><input name="sandi" type="password" autocomplete="current-password" required></span></label>
@@ -58,20 +59,21 @@ export async function connDialog(mode) {
       <label class="sqlOnly">Login SQL<input name="user" value="${esc(c.user)}" spellcheck="false"></label>
       <label class="sqlOnly">Sandi SQL<input name="pass" type="password" placeholder="${c.saved_pass ? 'tersimpan (kosongkan bila tidak diganti)' : ''}"></label>
     </div>
-    <p class="hint">Sandi SQL disimpan terenkripsi dan hanya bisa dibuka di komputer ini.</p>
+    <label class="check"><input type="checkbox" name="plain" ${c.plain ? 'checked' : ''}> Server lama tanpa enkripsi (SQL Server 2008 R2 tanpa update TLS 1.2)</label>
+    <p class="hint">Untuk <b>Siapkan komputer ini</b>, isi login admin SQL (mis. sa). Login admin tidak disimpan: aplikasi membuat login khusus untuk komputer ini yang hanya bisa menjalankan fungsi aplikasi, dan sandinya disimpan terenkripsi untuk akun Windows ini saja.</p>
     <div id="probe" class="probe" hidden></div>
     <fieldset id="firstAdmin" hidden><legend>Admin pertama</legend><p class="hint">Database ini belum punya pengguna. Buat akun admin untuk mengatur pengguna lain.</p>
       <div class="reqGrid three"><label>Nama pengguna<input name="a_login" value="admin" spellcheck="false"></label><label>Nama lengkap<input name="a_nama"></label><label>Sandi<input name="a_pass" type="password"></label></div></fieldset>`,
     `${mode === 'database' ? '<button type="button" class="btn" data-akses="toLocal">Kembali ke mode lokal</button>' : ''}
      <button type="button" class="btn" data-akses="test">${icon('database', 16)} Cek koneksi</button>
-     <button type="button" class="btn" data-akses="prepare" hidden>Siapkan database</button>
+     <button type="button" class="btn" data-akses="prepare" hidden>Siapkan komputer ini</button>
      <button type="button" class="btn main" data-akses="saveConn" disabled>Simpan &amp; mulai ulang</button>`, true);
   syncAuth();
 }
 function connForm() {
   const f = $('#aksesForm'), v = n => f.elements[n]?.value.trim() || '';
   const pass = f.elements.pass.value;
-  return { server: v('server'), database: v('database'), auth: v('auth'), user: v('user'), pass: pass.length ? pass : null };
+  return { server: v('server'), database: v('database'), auth: v('auth'), user: v('user'), pass: pass.length ? pass : null, plain: f.elements.plain.checked };
 }
 function syncAuth() {
   const sql = $('#aksesForm').elements.auth.value === 'sql';
@@ -84,10 +86,11 @@ async function test() {
   box.className = 'probe ' + (probe.ok ? 'ok' : 'bad');
   box.innerHTML = `${icon(probe.ok ? 'check' : 'x', 16)} <span>${esc(probe.message)}${probe.version ? ` <small>SQL Server ${esc(probe.version)}</small>` : ''}</span>`;
   $('#dbList').innerHTML = probe.databases.map(d => `<option value="${esc(d)}">`).join('');
-  const needPrep = probe.ok && (!probe.ready || probe.users <= 0);
-  $('[data-akses=prepare]').hidden = !needPrep;
-  $('#firstAdmin').hidden = !(probe.ok && probe.users <= 0);
-  $('[data-akses=saveConn]').disabled = !(probe.ok && probe.ready && probe.users > 0);
+  // Login berhak penuh dipakai untuk menyiapkan saja; yang disimpan login khusus komputer ini.
+  $('[data-akses=prepare]').hidden = !(probe.ok && probe.kuat);
+  $('#firstAdmin').hidden = !(probe.ok && probe.kuat && probe.users <= 0);
+  $('[data-akses=saveConn]').disabled = !(probe.ok && probe.ready && probe.users > 0 && !probe.kuat);
+  if (probe.ok && !probe.kuat && !probe.ready) err('Database perlu disiapkan dengan login admin SQL (mis. sa).');
 }
 
 /* ---------- pengguna ---------- */
@@ -118,7 +121,7 @@ function userDialog(u) {
     </div>
     <label class="check"><input type="checkbox" name="aktif" ${u.aktif ? 'checked' : ''}> Akun aktif</label>
     <p class="hint">Pengguna diminta mengganti sandi awal saat pertama masuk. ${spvs.length ? '' : 'Buat akun SPV lebih dulu sebelum marketing.'}</p>
-    ${u.terkunci ? `<p class="warn">Akun terkunci karena sandi salah 5 kali. <button type="button" class="link" data-akses="unlock" data-login="${esc(u.login)}">Buka kunci</button></p>` : ''}`,
+    ${u.terkunci ? `<p class="warn">Akun terkunci sementara (15 menit) karena sandi salah 5 kali. <button type="button" class="link" data-akses="unlock" data-login="${esc(u.login)}">Buka kunci</button></p>` : ''}`,
     `<button type="button" class="btn" data-akses="close">Batal</button><button type="button" class="btn main" data-akses="saveUser" data-baru="${baru}">Simpan</button>`, true);
   syncPeran();
 }

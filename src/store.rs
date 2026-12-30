@@ -10,11 +10,35 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-#[derive(Clone, Serialize, Deserialize, PartialEq)]
+/// Warna tema bawaan (versi publik menggantinya lewat export.py). Harus sama dengan DEFAULT_ACCENT di ui/theme.js.
+pub const DEFAULT_ACCENT: &str = "biru";
+pub const ACCENTS: [&str; 6] = ["hijau", "biru", "merah", "oranye", "ungu", "grafit"];
+pub const ORG_MAX: usize = 100;
+
+/// `org` = nama kantor (menu samping, judul jendela, kepala laporan); `institution` disamakan untuk versi lama.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default)]
-pub struct Settings { pub institution: String, pub analyst: String, pub max_dsr: f64, pub max_kol_now: u8, pub max_kol_history: u8 }
+pub struct Settings { pub institution: String, pub analyst: String, pub max_dsr: f64, pub max_kol_now: u8, pub max_kol_history: u8, pub org: String, pub accent: String }
 impl Default for Settings {
-    fn default() -> Self { Self { institution: String::new(), analyst: String::new(), max_dsr: 40.0, max_kol_now: 1, max_kol_history: 2 } }
+    fn default() -> Self { Self { institution: String::new(), analyst: String::new(), max_dsr: 40.0, max_kol_now: 1, max_kol_history: 2, org: String::new(), accent: DEFAULT_ACCENT.into() } }
+}
+impl Settings {
+    /// Rapikan isian dari halaman: nama kantor dipangkas (maks. 100 huruf), warna tak dikenal kembali ke bawaan.
+    pub fn clean(mut self) -> Self {
+        self.org = self.org.trim().chars().take(ORG_MAX).collect::<String>().trim_end().to_string();
+        self.institution = self.org.clone();
+        if !ACCENTS.contains(&self.accent.as_str()) {
+            self.accent = DEFAULT_ACCENT.into();
+        }
+        self
+    }
+    /// Data sebelum 1.4 hanya punya `institution`: jadikan nama kantor.
+    pub fn upgraded(mut self) -> Self {
+        if self.org.trim().is_empty() {
+            self.org = self.institution.clone();
+        }
+        self.clean()
+    }
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -40,7 +64,7 @@ impl Store {
         let (mut lib, mut notice) = (Library::default(), None);
         match fs::read(&file) {
             Ok(b) => match serde_json::from_slice(&b) {
-                Ok(l) => lib = l,
+                Ok(l) => { lib = l; lib.settings = lib.settings.upgraded(); }
                 Err(_) => {
                     // Never write over data we could not read.
                     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -59,8 +83,9 @@ impl Store {
     /// Memuat dari database. `only` membatasi laporan yang boleh dilihat (marketing/SPV).
     pub fn from_db(db: Arc<Db>, only: Option<HashSet<String>>, who: &str) -> Result<Self, String> {
         let (reports, settings) = db.call(|w| {
-            let reports: Vec<(String, String)> = w.rows("SELECT id, data FROM dbo.slik_laporan", &[])?.iter().map(|r| (text(r, 0), text(r, 1))).collect();
-            let settings = w.rows("SELECT v FROM dbo.slik_meta WHERE k = 'settings'", &[])?.first().map(|r| text(r, 0));
+            // Server hanya mengirim hasil yang boleh dilihat pengguna ini.
+            let reports: Vec<(String, String)> = w.api("laporan_daftar", &[])?.iter().map(|r| (text(r, 0), text(r, 1))).collect();
+            let settings = w.api("pengaturan_baca", &[])?.first().map(|r| text(r, 0));
             Ok((reports, settings))
         })?;
         let mut lib = Library::default();
@@ -75,8 +100,10 @@ impl Store {
             }
         }
         lib.reports.sort_by(|a, b| b.result_date.cmp(&a.result_date));
-        lib.settings = settings.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        Ok(Self { synced_settings: Some(lib.settings.clone()), lib, file: None, notice: None, db: Some(db), synced, who: who.into() })
+        let stored: Option<Settings> = settings.and_then(|s| serde_json::from_str(&s).ok());
+        lib.settings = stored.clone().unwrap_or_default().upgraded();
+        // Yang dibandingkan saat menyimpan adalah isi asli database, supaya hasil peningkatan ikut tersimpan oleh staf.
+        Ok(Self { synced_settings: Some(stored.unwrap_or_default()), lib, file: None, notice: None, db: Some(db), synced, who: who.into() })
     }
     pub fn save(&mut self) -> Result<(), String> {
         if let Some(db) = self.db.clone() {
@@ -106,21 +133,17 @@ impl Store {
         if upsert.is_empty() && gone.is_empty() && settings.is_none() {
             return Ok(());
         }
-        let (u2, g2, s2, who) = (upsert.clone(), gone.clone(), settings.clone(), self.who.clone());
+        let (u2, g2, s2) = (upsert.clone(), gone.clone(), settings.clone());
         db.call(move |w| {
             w.tx(|w| {
                 for (id, name, json) in &u2 {
-                    w.exec(
-                        "UPDATE dbo.slik_laporan SET nama = @P2, data = @P3, diubah = SYSDATETIME(), diubah_oleh = @P4 WHERE id = @P1;
-                         IF @@ROWCOUNT = 0 INSERT dbo.slik_laporan(id, nama, data, diubah_oleh) VALUES (@P1, @P2, @P3, @P4)",
-                        &[id, name, json, &who],
-                    )?;
+                    w.api("laporan_simpan", &[id, name, json])?;
                 }
                 for id in &g2 {
-                    w.exec("DELETE dbo.slik_berkas WHERE laporan = @P1; DELETE dbo.slik_laporan WHERE id = @P1", &[id])?;
+                    w.api("laporan_hapus", &[id])?;
                 }
                 if let Some(s) = &s2 {
-                    w.exec("UPDATE dbo.slik_meta SET v = @P1 WHERE k = 'settings'; IF @@ROWCOUNT = 0 INSERT dbo.slik_meta(k, v) VALUES ('settings', @P1)", &[s])?;
+                    w.api("pengaturan_simpan", &[s])?;
                 }
                 Ok(())
             })
@@ -154,5 +177,22 @@ mod tests {
         assert!(again.notice.is_some() && again.lib.reports.is_empty());
         assert!(fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains("rusak")));
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test] fn office_settings_load_old_data_and_validate() {
+        let old: Settings = serde_json::from_str(r#"{"institution":"  Kantor Lama  ","analyst":"A","max_dsr":35.0,"max_kol_now":1,"max_kol_history":2}"#).unwrap();
+        assert_eq!(old.accent, DEFAULT_ACCENT);
+        let up = old.upgraded();
+        assert_eq!((up.org.as_str(), up.institution.as_str(), up.max_dsr), ("Kantor Lama", "Kantor Lama", 35.0));
+        let s = Settings { org: format!("  {}  ", "x".repeat(150)), accent: "pink".into(), ..Default::default() }.clean();
+        assert_eq!((s.org.chars().count(), s.accent.as_str()), (ORG_MAX, DEFAULT_ACCENT));
+        for a in ACCENTS {
+            assert_eq!(Settings { accent: a.into(), ..Default::default() }.clean().accent, a);
+        }
+        // Mengosongkan nama kantor tidak memunculkan nama lama lagi.
+        let cleared = Settings { org: String::new(), institution: "Lama".into(), ..Default::default() }.clean();
+        assert_eq!((cleared.org.as_str(), cleared.clone().upgraded().org.as_str()), ("", ""));
+        let ui = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/theme.js")).unwrap();
+        assert!(ui.contains(&format!("DEFAULT_ACCENT = '{DEFAULT_ACCENT}'")), "DEFAULT_ACCENT JS dan Rust harus sama");
+        for a in ACCENTS { assert!(ui.contains(&format!("  {a}: {{"))); }
     }
 }

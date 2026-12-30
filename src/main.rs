@@ -113,15 +113,16 @@ struct Imported {
 }
 
 #[tauri::command(async)]
-fn load(app: State<App>) -> Result<Snapshot, String> {
+fn load(window: WebviewWindow, app: State<App>) -> Result<Snapshot, String> {
     app.me()?;
     app.reload()?;
     let originals = match &app.db {
-        Some(db) => db.call(|w| Ok(w.rows("SELECT laporan, nama_file FROM dbo.slik_berkas", &[])?.iter().map(|r| (db::text(r, 0), db::text(r, 1))).collect::<HashMap<_, _>>()))?,
+        Some(db) => db.call(|w| Ok(w.api("berkas_daftar", &[])?.iter().map(|r| (db::text(r, 0), db::text(r, 1))).collect::<HashMap<_, _>>()))?,
         None => HashMap::new(),
     };
     let mut s = app.store();
     let originals = originals.into_iter().filter(|(k, _)| s.lib.reports.iter().any(|r| &r.id == k)).collect();
+    title(&window, &s.lib.settings);
     Ok(Snapshot {
         library: s.lib.clone(),
         notice: s.notice.take(),
@@ -293,11 +294,10 @@ fn keep_originals(app: &App, items: Vec<(String, String, PathBuf)>) {
     for (id, name, path) in items {
         let Ok(bytes) = std::fs::read(&path) else { continue };
         if bytes.len() > 60_000_000 { continue; }
-        let (w2, size) = (who.clone(), bytes.len() as i64);
+        let size = bytes.len() as i64;
         let n2 = name.clone();
-        let _ = db.call(move |w| w.exec(
-            "DELETE dbo.slik_berkas WHERE laporan = @P1; INSERT dbo.slik_berkas(laporan, nama_file, isi, ukuran, diunggah_oleh) VALUES (@P1, @P2, @P3, @P4, @P5)",
-            &[&id, &n2, &bytes, &size, &w2]).map(|_| ()));
+        let _ = &who;
+        let _ = db.call(move |w| w.api("berkas_simpan", &[&id, &n2, &bytes, &size]).map(|_| ()));
         app.log("unggah-hasil", &name);
     }
 }
@@ -382,9 +382,16 @@ fn save_review(app: State<App>, id: String, review: Review) -> Result<(), String
     .map(|_| ())
 }
 #[tauri::command(async)]
-fn save_settings(app: State<App>, settings: Settings) -> Result<Library, String> {
+fn save_settings(window: WebviewWindow, app: State<App>, settings: Settings) -> Result<Library, String> {
     app.staff()?;
-    change(&app, |l| l.settings = settings)
+    let lib = change(&app, |l| l.settings = settings.clean())?;
+    title(&window, &lib.settings);
+    Ok(lib)
+}
+/// Judul jendela: nama aplikasi, ditambah nama kantor bila diisi.
+fn title(window: &WebviewWindow, s: &Settings) {
+    let t = if s.org.is_empty() { "iDeb Recap".to_string() } else { format!("iDeb Recap · {}", s.org) };
+    let _ = window.set_title(&t);
 }
 
 #[tauri::command(async)]

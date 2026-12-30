@@ -89,7 +89,7 @@ try {
   check('search filters', await count(a, '.item') === 1);
   await a.click('#clear');
   check('clear resets search', await value(a, '#find') === '' && await count(a,'.item') === 5);
-  await a.click('[data-go=atur]'); await a.type('[data-set=institution]', 'BPRS Contoh'); await a.js('document.activeElement.blur()'); await wait(300); await a.shot('atur');
+  await a.click('[data-go=atur]'); await a.type('[data-set=org]', 'BPRS Contoh'); await a.js('document.activeElement.blur()'); await wait(300); await a.shot('atur');
 
   await a.stop(); a = await start();
   check('reopens clean with history', await count(a, '#main .empty') === 1 && await count(a,'.item') === 5 && await count(a,'.item[aria-current]') === 0);

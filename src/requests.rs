@@ -82,6 +82,10 @@ impl Entry {
             0
         }
     }
+    /// Waktu pengajuan yang dipakai untuk mencegah catatan ganda (tanggal masuk, atau tanggal diajukan).
+    pub fn when(&self) -> &str {
+        if self.arrived.is_empty() { &self.submitted } else { &self.arrived }
+    }
     fn stage(&self) -> &'static str {
         match self.stage_no() {
             -1 => "Ditolak SPV",
@@ -251,22 +255,20 @@ impl Register {
             let reports = reports.to_vec();
             let who = who.to_string();
             let data = db.call(move |w| {
+                let _ = who;
+                // Hak ubah, nomor urut, dan cek data ganda diperiksa ulang di api.pengajuan_simpan (server).
                 w.tx(|w| {
-                    w.rows("SELECT v FROM dbo.slik_meta WITH (UPDLOCK, HOLDLOCK) WHERE k = 'rev'", &[])?;
+                    w.api("pengajuan_kunci", &[])?;
                     let mut data = read_db(w)?;
                     let changes = f(&data)?;
                     apply(&mut data, &changes, &reports)?;
                     for e in &changes {
                         let json = serde_json::to_string(e).map_err(|e| e.to_string())?;
-                        w.exec(
-                            "UPDATE dbo.slik_pengajuan SET ao = @P2, identitas = @P3, laporan = @P4, data = @P5, diubah = SYSDATETIME(), diubah_oleh = @P6 WHERE id = @P1;
-                             IF @@ROWCOUNT = 0 INSERT dbo.slik_pengajuan(id, pembuat, ao, identitas, laporan, data, diubah_oleh) VALUES (@P1, @P7, @P2, @P3, @P4, @P5, @P6)",
-                            &[&e.id, &e.ao, &e.identity, &e.report, &json, &who, &e.creator],
-                        )?;
+                        let (tahap, waktu, no) = (e.stage_no() as i32, e.when().to_string(), e.no as i32);
+                        w.api("pengajuan_simpan", &[&e.id, &e.ao, &e.identity, &e.report, &json, &e.creator, &e.spv, &tahap, &waktu, &e.arrived, &no])?;
                     }
-                    data.revision += 1;
-                    let rev = data.revision.to_string();
-                    w.exec("UPDATE dbo.slik_meta SET v = @P1 WHERE k = 'rev'", &[&rev])?;
+                    let rev = w.api("pengajuan_rev_naik", &[])?;
+                    data.revision = rev.first().map(|r| text(r, 0).parse().unwrap_or(0)).unwrap_or(data.revision + 1);
                     Ok(data)
                 })
             })?;
@@ -291,16 +293,20 @@ impl Register {
         Ok(data)
     }
 }
+/// Server hanya mengirim pengajuan yang boleh dilihat pengguna yang sedang masuk.
 fn read_db(w: &mut crate::db::Worker) -> Result<Data, String> {
-    let rev = w
-        .rows("SELECT v FROM dbo.slik_meta WHERE k = 'rev'", &[])?
-        .first()
-        .map(|r| text(r, 0).parse().unwrap_or(0))
-        .unwrap_or(0);
+    let rev = w.api("pengajuan_rev", &[])?.first().map(|r| text(r, 0).parse().unwrap_or(0)).unwrap_or(0);
     let rows = w
-        .rows("SELECT data FROM dbo.slik_pengajuan", &[])?
+        .api("pengajuan_daftar", &[])?
         .iter()
-        .filter_map(|r| serde_json::from_str(&text(r, 0)).ok())
+        .filter_map(|r| {
+            let mut e: Entry = serde_json::from_str(&text(r, 0)).ok()?;
+            let no = crate::db::int(r, 1);
+            if e.no == 0 && no > 0 {
+                e.no = no as u32;
+            }
+            Some(e)
+        })
         .collect();
     Ok(Data { revision: rev, rows })
 }
@@ -313,7 +319,11 @@ pub struct Scope {
 }
 impl Scope {
     pub fn of(app: &App, user: &User) -> Result<Scope, String> {
-        let mut s = Scope { all: user.staff(), login: user.login.clone(), aos: HashSet::new() };
+        // Mode database: server (api.pengajuan_daftar) sudah hanya mengirim baris yang boleh dilihat.
+        let mut s = Scope { all: user.staff() || app.db.is_some(), login: user.login.clone(), aos: HashSet::new() };
+        if app.db.is_some() {
+            return Ok(s);
+        }
         if user.peran == "marketing" {
             s.aos.insert(user.ao.to_lowercase());
         }
@@ -475,8 +485,8 @@ pub fn decide(app: State<App>, id: String, approve: bool, reason: String) -> Res
     }
     drop(store);
     drop(reg);
-    // Nomor urut register diberikan saat masuk antrean (bulan TANGGAL MASUK).
-    if approve {
+    // Nomor urut register diberikan saat masuk antrean (bulan TANGGAL MASUK). Mode database: diberikan server.
+    if approve && app.db.is_none() {
         number(&app, &id)?;
     }
     app.log(if approve { "setujui" } else { "tolak" }, &format!("{name}{}", if approve { String::new() } else { format!(" · alasan: {reason}") }));

@@ -22,7 +22,7 @@ const label = r => r.recap ? 'bersaldo' : 'aktif';
 
 function header(model, settings, r) {
   const today = day(new Date().toLocaleDateString('sv'));
-  return `<header class="reportHead"><div><b>${esc(settings.institution || 'iDeb Recap')}</b>
+  return `<header class="reportHead"><div><b>${esc(settings.org || settings.institution || 'iDeb Recap')}</b>
     <h1>${model.name}</h1></div><div class="reportStamp">${model.id ? 'Report ' + model.id + ' · ' : ''}Dicetak ${today}
     ${r ? `<br>No. laporan ${value(r.report_no)}<br>Tanggal hasil ${dateLabel(r.result_date)}` : ''}</div></header>`;
 }

@@ -1,12 +1,22 @@
 import { KOL, rupiah, short, day, months, keyOf, estimate, worst, totals, assess, pct } from './calc.js';
 import { readPdf } from './pdf.js';
-import { applyTheme, preference } from './theme.js';
+import { applyTheme, preference, applyAccent, applyOffice, ACCENTS, accentName, currentAccent } from './theme.js';
 import { openReports } from './reports.js';
 import { initRequests, requestPage, resetRequests, requestLinks, homePage, presetPhase, counts, linkResults } from './requests.js';
 import { initAkses, loginPage, passwordPage, connDialog, usersPage, logPage, peranName } from './akses.js';
 import { newFilters, historyRows, historyDescription, loanRows, facilityTools, chooseFilters } from './filters.js';
 import { icon, esc, metrics as sums, sourceNote as pdfNote, summary } from './summary.js';
-const T = window.__TAURI__, START = window.__START__ || {}, call = (c, a) => T.core.invoke(c, a);
+const T = window.__TAURI__, START = window.__START__ || {};
+// Sesi database berakhir (30 menit tanpa aktivitas, atau akun dinonaktifkan): kembali ke halaman masuk.
+const call = (c, a) => T.core.invoke(c, a).catch(x => {
+  if (typeof x === 'string' && x.startsWith('Sesi berakhir') && c !== 'logout') expired(x);
+  throw x;
+});
+let expiring = false;
+function expired(msg) {
+  if (expiring) return; expiring = true;
+  T.core.invoke('logout').then(s => { session = s; lib = { reports: [], settings: {} }; originals = {}; id = null; $('#menu').dataset.role = ''; showLogin(msg); }).finally(() => { expiring = false; });
+}
 const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
 for (const el of $$('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 const or = (s, none = 'Tidak tercatat') => s ? esc(s) : `<span class="none">${none}</span>`;
@@ -239,8 +249,8 @@ function pageSettings() {
     : `<fieldset><legend>Database kantor</legend><p class="hint">Saat ini <b>mode lokal</b>: data hanya di komputer ini dan tanpa login. Hubungkan ke SQL Server kantor supaya marketing, SPV dan petugas iDeb memakai data yang sama.</p><button class="btn main" data-akses="conn">${icon('database',16)} Hubungkan ke database kantor</button></fieldset>`;
   if (!isStaff()) return `<header class="head"><div class="who"><h1>Pengaturan</h1></div></header><div class="settings">${account}${theme}</div>`;
   return `<header class="head"><div class="who"><h1>Pengaturan</h1></div></header><div class="settings">${account}${database}
-  <fieldset><legend>Kepala laporan</legend><label class="field"><span>Nama lembaga</span><span class="in"><input data-set="institution" value="${esc(s.institution)}" placeholder="Muncul di atas laporan cetak"></span></label>
-    <label class="field"><span>Nama analis</span><span class="in"><input data-set="analyst" value="${esc(s.analyst)}" placeholder="Muncul di kolom tanda tangan"></span></label></fieldset>
+  ${officeFields(s)}
+  <fieldset><legend>Kepala laporan</legend><label class="field"><span>Nama analis</span><span class="in"><input data-set="analyst" value="${esc(s.analyst)}" placeholder="Muncul di kolom tanda tangan"></span></label></fieldset>
   <fieldset><legend>Batas kelayakan</legend><p class="hint">Angka awal hanya contoh. Sesuaikan dengan kebijakan pembiayaan lembaga Anda.</p>
     <label class="field"><span>Angsuran paling tinggi dari penghasilan</span><span class="in"><input inputmode="decimal" data-set="max_dsr" value="${String(s.max_dsr).replace('.', ',')}"><u>%</u></span></label>
     <label class="field"><span>Kualitas terburuk saat ini</span>${pick('max_kol_now', s.max_kol_now)}</label><label class="field"><span>Kualitas terburuk dalam 24 bulan</span>${pick('max_kol_history', s.max_kol_history)}</label></fieldset>
@@ -248,12 +258,41 @@ function pageSettings() {
   <fieldset><legend>Data contoh</legend><p class="hint">Lima debitur rekaan untuk mencoba aplikasi. Data asli Anda tidak tersentuh.</p>${lib.reports.some(r => r.sample) ? '<button class="btn" data-do="unsample">Singkirkan data contoh</button>' : '<button class="btn" data-do="sample">Muat data contoh</button>'}</fieldset></div>`;
 }
 
+/* Nama kantor dan warna tema: berlaku langsung, disimpan bersama pengaturan lain (mode database: hanya staf). */
+function officeFields(s) {
+  const a = accentName(s.accent);
+  return `<fieldset class="office"><legend>Tampilan kantor</legend>
+    <label class="field"><span>Nama kantor</span><span class="in"><input data-set="org" maxlength="100" value="${esc(s.org || '')}" placeholder="Muncul di menu samping dan kepala laporan"></span></label>
+    <div class="field"><span id="accentLabel">Warna tema</span><div class="swatches" role="radiogroup" aria-labelledby="accentLabel">${Object.entries(ACCENTS).map(([k, v]) =>
+      `<button type="button" role="radio" class="swatch" data-accent-pick="${k}" aria-checked="${k === a}" tabindex="${k === a ? 0 : -1}"><i aria-hidden="true"></i><span>${v.name}</span></button>`).join('')}</div></div></fieldset>`;
+}
+/** Menerapkan pengaturan bersama yang sudah dimuat/tersimpan ke tampilan. */
+function applySettings(s) { applyAccent(accentName(s?.accent)); applyOffice((s?.org || '').trim()); }
+async function saveSettings(s) {
+  try { await flush(); lib = await call('save_settings', { settings: s }); applySettings(lib.settings); toast('Pengaturan tersimpan'); }
+  catch (x) { applySettings(lib.settings); oops(x); }
+}
+function pickAccent(k) {
+  if (!ACCENTS[k]) return;
+  applyAccent(k); $(`[data-accent-pick="${k}"]`)?.focus();
+  if (k !== accentName(lib.settings.accent)) saveSettings({ ...lib.settings, accent: k });
+}
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-accent-pick]'); if (b) pickAccent(b.dataset.accentPick); });
+document.addEventListener('keydown', e => {
+  const b = e.target.closest?.('[data-accent-pick]'); if (!b) return;
+  const keys = Object.keys(ACCENTS), i = keys.indexOf(b.dataset.accentPick);
+  const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: keys.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault(); pickAccent(keys[(to + keys.length) % keys.length]);
+});
+document.addEventListener('input', e => { if (e.target.dataset?.set === 'org') applyOffice(e.target.value.trim().slice(0, 100)); });
+
 /* ---------- paper ---------- */
 function paper(r) {
   const s = lib.settings, v = r.review, a = assess(r, s), p = r.identities[0] || {}, t = a.t, blank = or('', 'Belum diisi');
   const due = f => f.arrears_principal + f.arrears_margin;
   const line = f => `<tr><td>${esc(f.lender)}<small>${esc(f.akad || f.nature)}${f.page ? ' · hlm. ' + f.page : ''}</small></td><td>${esc(day(f.due))}</td><td class="n">${rupiah(f.limit)}</td><td class="n">${rupiah(f.balance)}</td><td class="n">${rupiah(due(f))}</td><td class="n">${rupiah(f.penalty)}</td><td>${f.days}</td><td>${f.kol || '—'}</td><td>${esc(f.condition)}</td></tr>`;
-  return `<header><div><b>${esc(s.institution || 'Laporan analisis')}</b><h1>Ringkasan hasil SLIK</h1></div><p>No. laporan ${or(r.report_no)}<br>Tanggal hasil ${or(day(r.result_date))}<br>Dicetak ${day(new Date().toLocaleDateString('sv'))}</p></header>
+  return `<header><div><b>${esc(s.org || s.institution || 'Laporan analisis')}</b><h1>Ringkasan hasil SLIK</h1></div><p>No. laporan ${or(r.report_no)}<br>Tanggal hasil ${or(day(r.result_date))}<br>Dicetak ${day(new Date().toLocaleDateString('sv'))}</p></header>
   ${r.sample ? '<p class="warn">Data contoh, bukan debitur sungguhan.</p>' : ''}${r.parts.length < r.total_parts ? `<p class="warn">Belum lengkap: ${r.parts.length} dari ${r.total_parts} bagian.</p>` : ''}
   <h2>${esc(r.name)}</h2>${facts([['No. identitas', or(r.id_no)], ['NPWP', or(p.npwp)], bornRow(r, p), [r.company ? 'Bidang usaha' : 'Pekerjaan', or(p.job)], ['Alamat', or(p.address)], ['Data per', or(day(r.data_position))]])}
   ${pdfNote(r)}
@@ -479,7 +518,8 @@ document.addEventListener('change', async e => {
   const s = { ...lib.settings }, v = e.target.value;
   s[k] = k === 'max_dsr' ? Math.min(100, Math.max(1, parse(v) || 40)) : k.startsWith('max_kol') ? +v : v.trim();
   if (k === 'max_dsr') e.target.value = String(s[k]).replace('.', ',');
-  try { await flush(); lib = await call('save_settings', { settings: s }); toast('Pengaturan tersimpan'); } catch (x) { oops(x); }
+  if (k === 'org') { s.org = s.org.slice(0, 100); s.institution = s.org; e.target.value = s.org; }
+  await saveSettings(s);
 });
 document.addEventListener('mouseover', e => {
   const c = e.target.closest?.('[data-tip]'), tip = $('#tip'); tip.hidden = !c; if (!c) return;
@@ -516,7 +556,7 @@ async function importForRequest() {
   } finally { busy = false; }
 }
 async function refreshAll() {
-  const s = await call('load'); lib = s.library; originals = s.originals || {};
+  const s = await call('load'); lib = s.library; originals = s.originals || {}; applySettings(lib.settings);
   if (!cur()) id = null;
   draw(true);
 }
@@ -540,7 +580,7 @@ async function logout() {
 async function start() {
   if (isDb() && session.user?.ganti_sandi) { showPassword(true); return; }
   $('#app').classList.remove('gate');
-  const s = await call('load'); lib = s.library; originals = s.originals || {};
+  const s = await call('load'); lib = s.library; originals = s.originals || {}; applySettings(lib.settings);
   await initRequests(services);
   session.started = true;
   if (isDb()) view = 'beranda';

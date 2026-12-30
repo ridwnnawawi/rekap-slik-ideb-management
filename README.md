@@ -16,7 +16,7 @@ Unduh: halaman [Releases](../../releases) (installer `.exe` atau portable `.rar`
 - Petugas: tombol salin per kolom dan "Salin semua" di kotak **Data untuk SLIK Web OJK**; ikon salin nama/No. ID langsung di tabel antrean.
 - Ekspor Excel menambah kolom TANGGAL LAHIR, JENIS KELAMIN, JENIS ID (kolom A–L tetap format lama).
 
-Build: `cargo build --release` lalu `npx @tauri-apps/cli@2.13.1 bundle --bundles nsis`. Tes: `cargo test`, `node tests/{e2e,requests,exchange,filters,layouts,database}.mjs`.
+Build: `cargo build --release` lalu `npx @tauri-apps/cli@2.13.1 bundle --bundles nsis`. Tes: `cargo test`, `node tests/{e2e,requests,exchange,filters,layouts,theme,database}.mjs`.
 
 ## Alur iDeb di database kantor (baru di 1.0)
 
@@ -74,6 +74,8 @@ Pilih **Pengajuan SLIK** di kiri bawah. Angka di sebelah menu menghitung pengaju
 ## Tema, cetak, dan ekspor PDF
 
 Pilih **Terang**, **Gelap** atau **Sistem** di kiri bawah atau melalui **Pengaturan**. Aplikasi mengingat pilihan di komputer ini. Warna merek biru dan putih, huruf Geist yang dibawa aplikasi. Warna terpusat di `ui/theme.css`, gaya komponen di `ui/brand.css`. Warna kolektibilitas 1–5 tetap hijau sampai merah. Lembar cetak tetap berlatar putih.
+
+Sejak 1.4.0 **Pengaturan → Tampilan kantor** berisi **Nama kantor** (tampil di menu samping, judul jendela, layar masuk dan kepala laporan; kosong berarti tidak tampil) dan **Warna tema** (hijau, biru, merah, oranye, ungu, grafit; varian terang dan gelap lolos kontras WCAG AA). Perubahan langsung terlihat dan tersimpan bersama pengaturan lain: mode lokal di `library.json`, mode database di pengaturan bersama yang hanya bisa diubah admin/petugas. Warna bawaan ada di `DEFAULT_ACCENT` (`ui/theme.js` dan `src/store.rs`).
 
 1. Pilih debitur dan tekan **Ekspor PDF**, **Cetak** atau **Ctrl+P**. Untuk tabel lintas debitur, gunakan **Rekap semua** lalu **Ekspor PDF**. Urutannya mengikuti tabel di layar.
 2. Pilih model. Pilihan awal mengikuti Report 3 di aplikasi lama. Aplikasi mengingat model terakhir. Pratinjau dapat diperbesar dan digulir. Pembagian halaman dan nomor halaman muncul saat cetak atau di PDF.

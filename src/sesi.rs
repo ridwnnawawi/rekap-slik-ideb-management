@@ -30,13 +30,20 @@ pub fn session(app: State<App>) -> Session {
 #[tauri::command(async)]
 pub fn login(app: State<App>, login: String, sandi: String) -> Result<Session, String> {
     let db = app.db.clone().ok_or("Mode lokal tidak memakai login.")?;
+    // Login SQL berhak penuh (sa/sysadmin/db_owner) tidak boleh dipakai harian di PC pemakai.
+    let (strong, _) = health(&db)?;
+    if strong && !test_admin_conn() {
+        return Err(STRONG.into());
+    }
     let u = akun::login(&db, &login, &sandi)?;
     *app.user.lock().unwrap_or_else(|e| e.into_inner()) = Some(u);
     Ok(session_of(&app))
 }
 #[tauri::command(async)]
 pub fn logout(app: State<App>) -> Session {
-    app.log("keluar", "");
+    if let Some(db) = &app.db {
+        akun::logout(db);
+    }
     *app.user.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *app.store() = crate::store::Store::local(Default::default(), None, None);
     session_of(&app)
@@ -46,7 +53,7 @@ pub fn change_password(app: State<App>, old: String, new: String) -> Result<Sess
     let db = app.db.clone().ok_or("Mode lokal tidak memakai sandi.")?;
     let me = app.me()?;
     akun::change_password(&db, &me.login, &old, &new)?;
-    if let Some(u) = akun::get(&db, &me.login)? {
+    if let Some(u) = akun::me(&db)? {
         *app.user.lock().unwrap_or_else(|e| e.into_inner()) = Some(u);
     }
     Ok(session_of(&app))
@@ -60,6 +67,8 @@ pub struct ConnForm {
     auth: String,
     user: String,
     pass: Option<String>,
+    #[serde(default)]
+    plain: bool,
 }
 #[derive(Serialize)]
 pub struct ConnView {
@@ -68,24 +77,55 @@ pub struct ConnView {
     auth: String,
     user: String,
     saved_pass: bool,
+    plain: bool,
 }
-fn may_configure(app: &App) -> Result<(), String> {
-    // Sebelum masuk (koneksi bermasalah) atau admin. Mode lokal: siapa pun di komputer ini.
+const STRONG: &str = "Komputer ini masih memakai login admin SQL (mis. sa) yang berhak penuh. Admin: buka Pengaturan koneksi lalu klik Siapkan komputer ini, supaya aplikasi memakai login khusus yang hanya bisa menjalankan fungsi aplikasi.";
+/// Hanya build debug untuk uji otomatis: SQL uji lokal hanya membuka port DAC (khusus sysadmin, 1 koneksi),
+/// jadi login khusus aplikasi tidak bisa tersambung di sana. Build rilis tidak pernah memakai jalan pintas ini.
+fn test_admin_conn() -> bool {
+    cfg!(debug_assertions) && std::env::var("IDEB_TEST_ADMIN_CONN").as_deref() == Ok("1")
+}
+/// (login berhak penuh?, database siap dipakai?) memakai koneksi aplikasi yang sudah ada.
+fn health(db: &db::Db) -> Result<(bool, bool), String> {
+    db.call(|w| {
+        let r = w.rows("SELECT CAST(ISNULL(IS_SRVROLEMEMBER('sysadmin'), 0) | ISNULL(IS_MEMBER('db_owner'), 0) AS int), CASE WHEN OBJECT_ID('api.status') IS NULL THEN 0 ELSE 1 END", &[])?;
+        let (strong, api) = r.first().map(|r| (db::int(r, 0) == 1, db::int(r, 1) == 1)).unwrap_or((false, false));
+        if !api {
+            return Ok((strong, false));
+        }
+        let s = w.call_api("status", &[])?;
+        let ready = s.first().is_some_and(|r| db::text(r, 0).parse::<i64>().unwrap_or(0) >= db::SKEMA && db::int(r, 1) > 0);
+        Ok((strong, ready))
+    })
+}
+/// Koneksi tersimpan bisa dipakai sehari-hari: terhubung, skema terbaru, sudah ada pengguna, dan bukan login berhak penuh.
+fn usable(app: &App) -> bool {
+    let Some(db) = &app.db else { return false };
+    matches!(health(db), Ok((strong, true)) if !strong || test_admin_conn())
+}
+/// Admin yang sudah masuk, mode lokal, atau (sebelum masuk) hanya bila koneksi tersimpan belum bisa dipakai.
+fn may_configure(app: &App) -> Result<bool, String> {
     match app.me() {
-        Err(_) => Ok(()),
-        Ok(u) if u.peran == "admin" => Ok(()),
-        _ => Err("Hanya admin yang mengatur koneksi database.".into()),
+        Ok(u) if u.peran == "admin" => Ok(true),
+        Ok(_) => Err("Hanya admin yang mengatur koneksi database.".into()),
+        Err(_) if !usable(app) => Ok(false),
+        Err(_) => Err("Koneksi database sudah berfungsi. Masuk sebagai admin untuk mengubahnya.".into()),
     }
 }
-fn form(app: &App, f: ConnForm) -> Result<Conn, String> {
+fn form(app: &App, f: ConnForm, admin: bool) -> Result<Conn, String> {
     let saved = db::Conn::load(&db::conn_file(&app.home)).unwrap_or_default();
     let auth = if f.auth == "win" { "win" } else { "sql" }.to_string();
+    let (server, database, user) = (f.server.trim().to_string(), f.database.trim().to_string(), f.user.trim().to_string());
+    // Sandi tersimpan hanya dipakai ulang oleh admin yang sudah masuk, dan hanya untuk server + login yang sama
+    // (mencegah sandi dikirim ke server palsu).
+    let same = admin && saved.server.eq_ignore_ascii_case(&server) && saved.user == user && saved.auth == auth;
     let secret = match (&f.pass, auth.as_str()) {
         (_, "win") => String::new(),
         (Some(p), _) => db::secret::hide(p)?,
-        (None, _) => saved.secret,
+        (None, _) if same => saved.secret,
+        (None, _) => return Err("Ketik sandi SQL.".into()),
     };
-    let c = Conn { server: f.server.trim().into(), database: f.database.trim().into(), auth, user: f.user.trim().into(), secret };
+    let c = Conn { server, database, auth, user, secret, plain: f.plain };
     if c.server.is_empty() {
         return Err("Isi alamat server.".into());
     }
@@ -96,21 +136,35 @@ fn form(app: &App, f: ConnForm) -> Result<Conn, String> {
 }
 #[tauri::command(async)]
 pub fn conn_get(app: State<App>) -> Result<ConnView, String> {
-    may_configure(&app)?;
+    let admin = may_configure(&app)?;
     let c = db::Conn::load(&db::conn_file(&app.home)).unwrap_or_default();
-    Ok(ConnView { saved_pass: !c.secret.is_empty(), server: c.server, database: c.database, auth: if c.auth.is_empty() { "sql".into() } else { c.auth }, user: if c.user.is_empty() { "sa".into() } else { c.user } })
+    Ok(ConnView { saved_pass: admin && !c.secret.is_empty(), server: c.server, database: c.database, auth: if c.auth.is_empty() { "sql".into() } else { c.auth }, user: if admin { c.user } else { String::new() }, plain: c.plain })
 }
 #[tauri::command(async)]
 pub fn conn_test(app: State<App>, conn: ConnForm) -> Result<Probe, String> {
-    may_configure(&app)?;
-    let c = form(&app, conn)?;
+    let admin = may_configure(&app)?;
+    let c = form(&app, conn, admin)?;
     Ok(db::probe(&c))
 }
-/// Membuat database/tabel bila belum ada, admin pertama, lalu menyimpan koneksi dan memulai ulang.
+/// Login khusus aplikasi untuk komputer ini: slik_<nama PC>.
+fn app_login() -> String {
+    let pc: String = akun::pc().chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).take(40).collect();
+    format!("slik_{}", if pc.is_empty() { "pc".into() } else { pc })
+}
+/// Sandi acak 32 karakter (huruf besar, kecil, angka, simbol) untuk login aplikasi. Tidak pernah ditampilkan.
+fn random_pass() -> Result<String, String> {
+    const SET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!#%*+-=?@_";
+    let mut b = [0u8; 32];
+    getrandom::getrandom(&mut b).map_err(|_| "Gagal membuat sandi acak.")?;
+    let body: String = b.iter().map(|x| SET[*x as usize % SET.len()] as char).collect();
+    Ok(format!("Aa9!{body}"))
+}
+/// Dengan login admin SQL: membuat/memperbarui database, tabel, prosedur, admin pertama, dan login khusus komputer ini.
+/// Yang disimpan di komputer ini hanya login khusus tersebut (terenkripsi DPAPI akun Windows); login admin SQL tidak disimpan.
 #[tauri::command(async)]
 pub fn conn_prepare(handle: AppHandle, app: State<App>, conn: ConnForm, admin: Option<(String, String, String)>) -> Result<(), String> {
-    may_configure(&app)?;
-    let c = form(&app, conn)?;
+    let me = may_configure(&app)?;
+    let c = form(&app, conn, me)?;
     if c.database.is_empty() {
         return Err("Isi nama database.".into());
     }
@@ -129,17 +183,27 @@ pub fn conn_prepare(handle: AppHandle, app: State<App>, conn: ConnForm, admin: O
         _ if p.users <= 0 => return Err("Isi akun admin pertama.".into()),
         _ => None,
     };
-    db::prepare(&c, admin)?;
-    c.save(&db::conn_file(&app.home))?;
+    let (login, pass) = (app_login(), random_pass()?);
+    db::prepare(&c, admin, Some((login.clone(), pass.clone())))?;
+    let daily = if test_admin_conn() { c.clone() } else { Conn { auth: "sql".into(), user: login, secret: db::secret::hide(&pass)?, ..c.clone() } };
+    let check = db::probe(&daily);
+    if !check.ok || !check.ready || (check.kuat && !test_admin_conn()) {
+        return Err(format!("Login khusus aplikasi belum bisa dipakai: {}", check.message));
+    }
+    app.log("ubah-koneksi", &format!("{} · login {}", daily.label(), daily.user));
+    daily.save(&db::conn_file(&app.home))?;
     handle.restart();
 }
 #[tauri::command(async)]
 pub fn conn_save(handle: AppHandle, app: State<App>, conn: ConnForm) -> Result<(), String> {
-    may_configure(&app)?;
-    let c = form(&app, conn)?;
+    let me = may_configure(&app)?;
+    let c = form(&app, conn, me)?;
     let p = db::probe(&c);
     if !p.ok || !p.ready {
         return Err(if p.ok { "Database belum disiapkan. Klik Siapkan database.".into() } else { p.message });
+    }
+    if p.kuat {
+        return Err("Login ini berhak penuh (sysadmin/db_owner) dan tidak disimpan. Klik Siapkan komputer ini: aplikasi membuat login khusus untuk komputer ini.".into());
     }
     if p.users <= 0 {
         return Err("Belum ada pengguna di database ini. Klik Siapkan database untuk membuat admin pertama.".into());
@@ -150,7 +214,9 @@ pub fn conn_save(handle: AppHandle, app: State<App>, conn: ConnForm) -> Result<(
 }
 #[tauri::command(async)]
 pub fn conn_local(handle: AppHandle, app: State<App>) -> Result<(), String> {
-    may_configure(&app)?;
+    if !may_configure(&app)? {
+        return Err("Masuk sebagai admin untuk kembali ke mode lokal.".into());
+    }
     app.log("mode-lokal", "Komputer ini kembali ke mode lokal");
     let _ = std::fs::remove_file(db::conn_file(&app.home));
     handle.restart();
@@ -159,14 +225,10 @@ pub fn conn_local(handle: AppHandle, app: State<App>) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn users_list(app: State<App>) -> Result<Vec<User>, String> {
     let me = app.me()?;
+    let _ = me;
     let db = app.db.clone().ok_or("Pengguna hanya ada di mode database.")?;
-    let all = akun::list(&db)?;
-    // Selain admin hanya perlu daftar SPV (untuk pilihan) — tanpa data lain.
-    if me.peran == "admin" {
-        Ok(all)
-    } else {
-        Ok(all.into_iter().filter(|u| u.peran == "spv" && u.aktif).map(|u| User { login: u.login, nama: u.nama, peran: u.peran, aktif: true, ..Default::default() }).collect())
-    }
+    // Selain admin, server hanya mengirim daftar SPV aktif (untuk pilihan) tanpa data lain.
+    akun::list(&db)
 }
 #[tauri::command(async)]
 pub fn user_save(app: State<App>, user: User, sandi: Option<String>, baru: bool) -> Result<Vec<User>, String> {
@@ -255,7 +317,7 @@ pub fn download_original(handle: AppHandle, window: WebviewWindow, app: State<Ap
     }
     let i2 = id.clone();
     let (name, bytes) = db
-        .call(move |w| Ok(w.rows("SELECT nama_file, isi FROM dbo.slik_berkas WHERE laporan = @P1", &[&i2])?.first().map(|r| (db::text(r, 0), db::bytes(r, 1)))))?
+        .call(move |w| Ok(w.api("berkas_ambil", &[&i2])?.first().map(|r| (db::text(r, 0), db::bytes(r, 1)))))?
         .ok_or("File asli belum diunggah petugas.")?;
     let ext = std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("pdf").to_string();
     let Some(to) = handle
