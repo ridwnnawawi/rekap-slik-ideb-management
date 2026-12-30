@@ -2,7 +2,8 @@
 name = "ideb-recap"
 version = "1.2.0"
 edition = "2021"
-description = "Pembaca hasil SLIK (iDeb) untuk analis pembiayaan"
+description = "Pengelolaan proses iDeb SLIK: pengajuan, persetujuan, proses dan rekap hasil"
+authors = ["Ridwan Nawawi"]
 
 [[bin]]
 name = "ideb-recap"

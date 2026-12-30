@@ -9,5 +9,7 @@
     "windows": [],
     "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'" }
   },
-  "bundle": { "active": true, "targets": "nsis", "icon": ["icons/icon.ico", "icons/icon.png"] }
+  "bundle": { "active": true, "targets": "nsis", "icon": ["icons/icon.ico", "icons/icon.png"],
+    "publisher": "Ridwan Nawawi", "copyright": "© 2026 Ridwan Nawawi", "homepage": "https://github.com/ridwnnawawi",
+    "shortDescription": "Pengelolaan proses iDeb SLIK", "longDescription": "Pengajuan, persetujuan, proses dan rekap hasil iDeb SLIK OJK." }
 }
