@@ -125,3 +125,13 @@ npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri bundle --bundles nsis -
 
 Build rilis menghasilkan `target\release\ideb-recap.exe`. Pengujian desktop menggunakan data simulasi dan direktori terpisah. Aplikasi memakai Tauri 2 dan WebView2 untuk mempertahankan penyimpanan lokal, pilihan file Windows dan ekspor PDF langsung. [Distribusi Windows Tauri](https://v2.tauri.app/distribute/windows-installer/)
 
+
+
+## Lisensi
+
+Kode ini memakai **[PolyForm Noncommercial 1.0.0](LICENSE)**, © 2026 Ridwan Nawawi.
+
+- **Boleh gratis:** belajar, riset, uji coba pribadi, serta pemakaian oleh lembaga pendidikan, amal, dan organisasi nirlaba.
+- **Perlu lisensi komersial:** pemakaian oleh bank, BPR, BPRS, koperasi simpan pinjam, lembaga keuangan lain, atau perusahaan mana pun, termasuk pemakaian internal, modifikasi, maupun dijual ulang.
+
+Untuk lisensi komersial, instalasi, dan dukungan, hubungi pemilik lewat [profil GitHub](https://github.com/ridwnnawawi).
